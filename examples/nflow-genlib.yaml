@@ -1,0 +1,11 @@
+actions:
+  FindUser:
+    name: catalog.find_user
+    description: Find a user by ID
+    errors:
+      - is: catalog.ErrUserNotFound
+        kind: NotFound
+        message: User not found
+      - as: "*catalog.ValidationError"
+        kind: Validation
+        message: The user request is invalid

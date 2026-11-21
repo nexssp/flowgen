@@ -1,0 +1,13 @@
+@schema LookupRequest {
+  id string
+}
+@schema LookupResponse {
+  name string
+}
+
+@pipeline lookup(request: !LookupRequest): !LookupResponse
+  catalog.find_user(id: (request.id))
+@end
+
+pipeline.lookup(id: "ada")
+@assert: result.name == "ada"

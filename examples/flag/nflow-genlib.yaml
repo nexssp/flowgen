@@ -1,0 +1,5 @@
+dir: ../../generated/flag_repo
+actions:
+  ParseFlags:
+    name: flag_repo.parse_flags
+    description: Parse arguments with an isolated standard library flag.FlagSet

@@ -1,0 +1,5 @@
+dir: ../../generated/os_repo
+actions:
+  InspectFile:
+    name: os_repo.inspect_file
+    description: Inspect a path with the standard library os package

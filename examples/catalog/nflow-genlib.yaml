@@ -1,0 +1,8 @@
+actions:
+  FindUser:
+    name: catalog.find_user
+    description: Look up a user by ID
+    errors:
+      - is: ErrUserNotFound
+        kind: NotFound
+        message: User not found

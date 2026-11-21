@@ -1,0 +1,14 @@
+@require ../../generated/xxhash_repo
+
+@schema HashTextRequest {
+  text string
+}
+@schema HashTextResult {
+  hex string
+}
+@pipeline exercise(request: !HashTextRequest): !HashTextResult
+  xxhash_repo.hash_text(text: (request.text))
+    -> { hex }
+@end
+pipeline.exercise(text: "NFlow example")
+@assert result.hex == "51720853d3228ef7"

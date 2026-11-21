@@ -1,0 +1,11 @@
+dir: ../../generated/go_io
+actions:
+  CopyText:
+    name: go_io.copy_text
+    description: Copy text through io.Copy
+  ReadAllText:
+    name: go_io.read_all_text
+    description: Read a value-backed stream to completion with io.ReadAll
+  ReadLimitedText:
+    name: go_io.read_limited_text
+    description: Read a value-backed stream up to a byte limit

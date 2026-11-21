@@ -1,0 +1,5 @@
+dir: ../../generated/xxhash_repo
+actions:
+  HashText:
+    name: xxhash_repo.hash_text
+    description: Hash text with cespare/xxhash/v2

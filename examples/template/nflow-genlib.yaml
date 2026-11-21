@@ -1,0 +1,5 @@
+dir: ../../generated/template_repo
+actions:
+  RenderTemplate:
+    name: template_repo.render_template
+    description: Render a string template with valyala/fasttemplate

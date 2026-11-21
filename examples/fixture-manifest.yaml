@@ -1,0 +1,21 @@
+actions:
+  FindUser:
+    name: catalog.find_user
+    description: Find a user by ID
+    errors:
+      - is: ErrUserNotFound
+        kind: NotFound
+        message: User not found
+      - as: "*ValidationError"
+        kind: Validation
+        message: The user request is invalid
+  ImportedFailure:
+    name: catalog.imported_failure
+    description: Demonstrate import-alias resolution
+    errors:
+      - is: catalog.ErrDependency
+        kind: Unavailable
+        message: The dependency is unavailable
+      - as: "*catalog.DependencyError"
+        kind: Database
+        message: The dependency operation failed
