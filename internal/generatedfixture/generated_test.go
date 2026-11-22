@@ -5,10 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/nexssp/flow/compiler"
+	"github.com/nexssp/flowgen/internal/errsource"
+	"github.com/nexssp/flowgen/internal/fixturelib"
 	"github.com/nexssp/kernel/action"
 	"github.com/nexssp/kernel/xerr"
-	"github.com/nexssp/nflow-genlib/internal/errsource"
-	"github.com/nexssp/nflow-genlib/internal/fixturelib"
 )
 
 func TestGeneratedBundleMetadataAndActions(t *testing.T) {
@@ -46,6 +47,29 @@ func TestGeneratedBundleMetadataAndActions(t *testing.T) {
 	}
 	if got := response.(fixturelib.Response).Name; got != "alpha" {
 		t.Fatalf("Echo response = %q, want alpha", got)
+	}
+}
+
+func TestGeneratedActionFragmentComposesIntoExistingBundle(t *testing.T) {
+	bundle := Bundle(nil)
+	existingCount := len(bundle.Libraries[0].Actions)
+	bundle.Libraries[0].Actions = append(bundle.Libraries[0].Actions, GenlibExtraActions()...)
+	if err := compiler.ValidateBundle(bundle); err != nil {
+		t.Fatalf("composed bundle is invalid: %v", err)
+	}
+	if got := len(bundle.Libraries[0].Actions); got != existingCount+1 {
+		t.Fatalf("composed action count = %d, want %d", got, existingCount+1)
+	}
+	fragmentAction := actionByName(t, bundle.Libraries[0].Actions, "extra.lookup")
+	response, err := fragmentAction.DoAny(context.Background(), fixturelib.Request{ID: "composed"})
+	if err != nil {
+		t.Fatalf("fragment action DoAny() error = %v", err)
+	}
+	if got := response.(fixturelib.Response).Name; got != "composed" {
+		t.Fatalf("fragment action response = %q, want composed", got)
+	}
+	if _, err := fragmentAction.DoAny(context.Background(), fixturelib.Request{ID: "missing"}); xerr.KindFrom(err) != xerr.KindInternal || !errors.Is(err, fixturelib.ErrUserNotFound) {
+		t.Fatalf("fragment action error = %v, want Internal with original cause", err)
 	}
 }
 

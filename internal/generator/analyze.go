@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nexssp/flowgen/internal/manifest"
 	"github.com/nexssp/kernel/xerr"
-	"github.com/nexssp/nflow-genlib/internal/manifest"
 	"golang.org/x/tools/go/packages"
 )
 

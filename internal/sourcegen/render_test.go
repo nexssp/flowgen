@@ -2,12 +2,13 @@ package sourcegen
 
 import (
 	"bytes"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"strings"
 	"testing"
 
-	"github.com/nexssp/nflow-genlib/internal/generator"
+	"github.com/nexssp/flowgen/internal/generator"
 )
 
 func TestRenderBundleSourceIsFormattedAndDeterministic(t *testing.T) {
@@ -42,6 +43,54 @@ func TestRenderBundleSourceIsFormattedAndDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(source, `const ID = "catalog"`) || !strings.Contains(source, `.Description("A safe description")`) {
 		t.Fatalf("bundle ID or manifest description missing:\n%s", source)
+	}
+}
+
+func TestRenderActionsFragmentIsFormattedDeterministicAndComposable(t *testing.T) {
+	spec := generator.BundleSpec{
+		PackageName: "nexssflow",
+		ID:          "catalog",
+		Imports: []generator.ImportSpec{
+			{Alias: "context", Path: "context"},
+			{Alias: "errors", Path: "errors"},
+			{Alias: "genlib", Path: "example.com/library"},
+			{Alias: "xerr", Path: "github.com/nexssp/kernel/xerr"},
+		},
+		Actions: []generator.ActionSpec{{
+			FunctionName: "FindUser", LibraryAlias: "genlib", Name: "catalog.find_user",
+			RequestType: "genlib.Request", ResponseType: "genlib.Response", HasContext: true, ReturnsError: true,
+		}},
+	}
+	first, err := RenderActionsFragment(spec)
+	if err != nil {
+		t.Fatalf("RenderActionsFragment() error = %v", err)
+	}
+	second, err := RenderActionsFragment(spec)
+	if err != nil {
+		t.Fatalf("RenderActionsFragment() second call error = %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("RenderActionsFragment() output changed between identical calls")
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "generated_fragment.go", first, parser.AllErrors)
+	if err != nil {
+		t.Fatalf("generated fragment does not parse: %v", err)
+	}
+	for _, declaration := range file.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if ok && (function.Name.Name == "Bundle" || function.Name.Name == "init") {
+			t.Fatalf("action fragment contains colliding %s declaration:\n%s", function.Name.Name, first)
+		}
+	}
+	source := string(first)
+	if !strings.Contains(source, "func GenlibCatalogActions() []action.AnyAction") || !strings.Contains(source, `"catalog.find_user"`) {
+		t.Fatalf("action fragment is missing its composable helper or action:\n%s", source)
+	}
+	if !strings.Contains(source, `errors "errors"`) || !strings.Contains(source, `xerr "github.com/nexssp/kernel/xerr"`) {
+		t.Fatalf("error-returning action fragment is missing required imports:\n%s", source)
+	}
+	if strings.Contains(source, `"github.com/nexssp/flow/compiler"`) {
+		t.Fatalf("action fragment imports the bundle compiler:\n%s", source)
 	}
 }
 

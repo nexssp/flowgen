@@ -1,3 +1,4 @@
+dir: ../../generated/catalog
 actions:
   FindUser:
     name: catalog.find_user

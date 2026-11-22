@@ -31,7 +31,7 @@ generate-example-xxhash:
 example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash
 
 example-catalog: generate-example-catalog
-	cd examples/catalog && go run . --json
+	$(NFLOW) run examples/catalog/main.nflow --json
 
 example-io: generate-example-io
 	$(NFLOW) run examples/io/main.nflow --json

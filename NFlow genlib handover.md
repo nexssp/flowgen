@@ -2,6 +2,8 @@
 
 Snapshot: 21 November 2026
 
+> Historical snapshot. For the current repository layout, verification status, and next steps, see the [current handover](docs/handover.md).
+
 ## Purpose and current state
 
 `nflow-genlib` is a standalone Go generator intended to make Go packages usable from NFlow with as little repeated hand-wiring as practical. It inspects Go package types at generation time and emits ordinary, statically typed Flow bundles.

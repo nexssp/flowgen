@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/nexssp/nflow-genlib/internal/cli"
+	"github.com/nexssp/flowgen/internal/cli"
 )
 
 func main() {

@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nexssp/nflow-genlib/internal/generator"
-	"github.com/nexssp/nflow-genlib/internal/manifest"
-	"github.com/nexssp/nflow-genlib/internal/output"
-	"github.com/nexssp/nflow-genlib/internal/sourcegen"
+	"github.com/nexssp/flowgen/internal/generator"
+	"github.com/nexssp/flowgen/internal/manifest"
+	"github.com/nexssp/flowgen/internal/output"
+	"github.com/nexssp/flowgen/internal/sourcegen"
 )
 
 const version = "0.1.0"
@@ -51,13 +51,15 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var importPath, namespace, manifestPath, outputPath, directory string
+	var fragmentOutput bool
 	var functions stringList
 	flags.StringVar(&importPath, "package", "", "override Go package import path from --manifest")
 	flags.StringVar(&namespace, "namespace", "", "override canonical NFlow action namespace from --manifest")
 	flags.Var(&functions, "func", "exported function to expose (repeatable; or select functions with --manifest)")
 	flags.StringVar(&manifestPath, "manifest", "", "YAML generation definition and action metadata")
-	flags.StringVar(&outputPath, "out", "", "override generated Go file path (default: nexssflow/genlib_generated.go in --dir)")
+	flags.StringVar(&outputPath, "out", "", "override generated Go file path (default: mode-specific file in nexssflow/ under --dir)")
 	flags.StringVar(&directory, "dir", "", "override consumer module or workspace directory from --manifest")
+	flags.BoolVar(&fragmentOutput, "fragment", false, "generate an action-list helper without a bundle or registration")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -118,7 +120,11 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 		directory = "."
 	}
 	if outputPath == "" {
-		outputPath = filepath.Join(directory, "nexssflow", "genlib_generated.go")
+		fileName := "genlib_generated.go"
+		if fragmentOutput {
+			fileName = "genlib_" + namespace + "_actions.go"
+		}
+		outputPath = filepath.Join(directory, "nexssflow", fileName)
 	}
 	if importPath == "" || namespace == "" {
 		return fmt.Errorf("--package and --namespace are required when they cannot be read from --manifest")
@@ -143,14 +149,22 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if err != nil {
 		return err
 	}
-	source, err := sourcegen.RenderBundleSource(bundle)
+	render := sourcegen.RenderBundleSource
+	if fragmentOutput {
+		render = sourcegen.RenderActionsFragment
+	}
+	source, err := render(bundle)
 	if err != nil {
 		return err
 	}
 	if err := output.WriteAtomic(outputPath, source); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "generated %d action(s) in %s\n", len(bundle.Actions), outputPath)
+	mode := ""
+	if fragmentOutput {
+		mode = " as an action fragment"
+	}
+	_, err = fmt.Fprintf(stdout, "generated %d action(s)%s in %s\n", len(bundle.Actions), mode, outputPath)
 	return err
 }
 
@@ -174,8 +188,8 @@ func printUsage(writer io.Writer) {
 	_, _ = fmt.Fprintln(writer, `nflow-genlib generates typed Flow bundles from selected Go functions.
 
 Usage:
-  nflow-genlib generate [--manifest FILE] [--package IMPORT_PATH] [--namespace NAME] [--func Func ...] [--out FILE] [--dir DIR]
+  nflow-genlib generate [--manifest FILE] [--package IMPORT_PATH] [--namespace NAME] [--func Func ...] [--fragment] [--out FILE] [--dir DIR]
   nflow-genlib version
 
-The generate command only exposes explicitly selected exported package functions. A manifest may supply package, namespace, directory, output, and action metadata; command-line flags override manifest settings. When --func is omitted, action keys in --manifest are the explicit allowlist. With a manifest, package defaults to ./library, namespace is inferred from action names, and directory defaults to the manifest's directory. Output defaults to nexssflow/genlib_generated.go within the selected directory.`)
+The generate command only exposes explicitly selected exported package functions. A manifest may supply package, namespace, directory, output, and action metadata; command-line flags override manifest settings. When --func is omitted, action keys in --manifest are the explicit allowlist. With a manifest, package defaults to ./library, namespace is inferred from action names, and directory defaults to the manifest's directory. Output defaults to nexssflow/genlib_generated.go for a bundle or nexssflow/genlib_<namespace>_actions.go with --fragment. The fragment exports Genlib<Namespace>Actions() for appending to an existing action library and does not generate Bundle() or init().`)
 }

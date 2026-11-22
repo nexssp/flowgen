@@ -1,3 +1,5 @@
+@require ../../generated/catalog
+
 @schema LookupRequest {
   id string
 }
@@ -9,5 +11,5 @@
   catalog.find_user(id: (request.id))
 @end
 
-pipeline.lookup(id: "ada")
-@assert: result.name == "ada"
+pipeline.lookup(id: "Julia")
+@assert result.name == "Julia"

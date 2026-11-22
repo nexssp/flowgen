@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/nexssp/flowgen/internal/fixturelib"
 	"github.com/nexssp/kernel/action"
-	"github.com/nexssp/nflow-genlib/internal/fixturelib"
 )
 
 func BenchmarkActionWrapperComparison(b *testing.B) {

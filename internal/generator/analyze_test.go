@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nexssp/nflow-genlib/internal/manifest"
+	"github.com/nexssp/flowgen/internal/manifest"
 )
 
-const fixtureImportPath = "github.com/nexssp/nflow-genlib/internal/fixturelib"
+const fixtureImportPath = "github.com/nexssp/flowgen/internal/fixturelib"
 
 func TestAnalyzeFixturePackage(t *testing.T) {
 	root := moduleRoot(t)

@@ -6,10 +6,10 @@ import (
 	context "context"
 	errors "errors"
 	"github.com/nexssp/flow/compiler"
+	errsource "github.com/nexssp/flowgen/internal/errsource"
+	genlib "github.com/nexssp/flowgen/internal/fixturelib"
 	"github.com/nexssp/kernel/action"
 	xerr "github.com/nexssp/kernel/xerr"
-	errsource "github.com/nexssp/nflow-genlib/internal/errsource"
-	genlib "github.com/nexssp/nflow-genlib/internal/fixturelib"
 )
 
 const ID = "catalog"

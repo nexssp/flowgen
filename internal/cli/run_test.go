@@ -43,7 +43,7 @@ func TestManifestActionsSelectFunctionsWhenFuncFlagsOmitted(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "genlib_generated.go")
 	args := []string{
 		"generate",
-		"--package", "github.com/nexssp/nflow-genlib/internal/fixturelib",
+		"--package", "github.com/nexssp/flowgen/internal/fixturelib",
 		"--namespace", "fixture",
 		"--manifest", manifestPath,
 		"--out", outputPath,
@@ -86,7 +86,7 @@ func TestManifestSuppliesGenerationDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifestText := fmt.Sprintf("package: github.com/nexssp/nflow-genlib/internal/fixturelib\ndir: %s\nout: %s\nactions:\n  FindUser:\n    name: fixture.find_user\n", strconv.Quote(relativeRoot), strconv.Quote(relativeOutput))
+	manifestText := fmt.Sprintf("package: github.com/nexssp/flowgen/internal/fixturelib\ndir: %s\nout: %s\nactions:\n  FindUser:\n    name: fixture.find_user\n", strconv.Quote(relativeRoot), strconv.Quote(relativeOutput))
 	if err := os.WriteFile(manifestPath, []byte(manifestText), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +104,48 @@ func TestManifestSuppliesGenerationDefaults(t *testing.T) {
 	}
 }
 
+func TestGenerateActionFragment(t *testing.T) {
+	_, sourceFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	root := filepath.Clean(filepath.Join(filepath.Dir(sourceFile), "..", ".."))
+	outputPath := filepath.Join(t.TempDir(), "fragment.go")
+	args := []string{
+		"generate",
+		"--package", "github.com/nexssp/flowgen/internal/fixturelib",
+		"--namespace", "extra",
+		"--func", "Lookup",
+		"--fragment",
+		"--out", outputPath,
+		"--dir", root,
+	}
+	var stdout, stderr bytes.Buffer
+	if err := Run(context.Background(), args, &stdout, &stderr); err != nil {
+		t.Fatalf("Run(generate fragment) error = %v; stderr = %s", err, stderr.String())
+	}
+	generated, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(generated)
+	if !strings.Contains(source, "func GenlibExtraActions() []action.AnyAction") || !strings.Contains(source, `"extra.lookup"`) {
+		t.Fatalf("generated action fragment is incomplete:\n%s", source)
+	}
+	if strings.Contains(source, "func init()") || strings.Contains(source, "func Bundle(") {
+		t.Fatalf("generated action fragment contains bundle scaffolding:\n%s", source)
+	}
+	if strings.Contains(source, `"github.com/nexssp/flow/compiler"`) {
+		t.Fatalf("generated action fragment contains an unused compiler import:\n%s", source)
+	}
+	if !strings.Contains(source, `errors "errors"`) || !strings.Contains(source, `xerr "github.com/nexssp/kernel/xerr"`) {
+		t.Fatalf("error-returning action fragment is missing required imports:\n%s", source)
+	}
+	if !strings.Contains(stdout.String(), "as an action fragment") {
+		t.Fatalf("generation status did not identify fragment output: %q", stdout.String())
+	}
+}
+
 func TestGenerateFailureLeavesExistingOutputUntouched(t *testing.T) {
 	_, sourceFile, _, ok := runtime.Caller(0)
 	if !ok {
@@ -117,7 +159,7 @@ func TestGenerateFailureLeavesExistingOutputUntouched(t *testing.T) {
 	}
 	args := []string{
 		"generate",
-		"--package", "github.com/nexssp/nflow-genlib/internal/fixturelib",
+		"--package", "github.com/nexssp/flowgen/internal/fixturelib",
 		"--namespace", "catalog",
 		"--func", "MissingFunction",
 		"--out", outputPath,

@@ -1,10 +1,12 @@
-# nflow-genlib
+# FlowGen
 
-`nflow-genlib` is a small, standalone Go command that turns an explicit allowlist of package-level Go functions into a statically typed NFlow/Flow bundle. It inspects packages with `go/packages` and `go/types` at generation time, then emits ordinary Go calls wrapped with Kernel's typed `action.New[Req, Res]` API. Generated action execution uses no reflection, dynamic dispatch, or request-copy adapter.
+FlowGen is a small, standalone Go generator, invoked as `nflow-genlib`, that turns an explicit allowlist of package-level Go functions into a statically typed NFlow/Flow bundle. It inspects packages with `go/packages` and `go/types` at generation time, then emits ordinary Go calls wrapped with Kernel's typed `action.New[Req, Res]` API. Generated action execution uses no reflection, dynamic dispatch, or request-copy adapter.
+
+See the [generic Go-to-Flow bridge design](docs/generic-bridge-design.md) for the recommended cross-project scope and staged roadmap.
 
 ## Repository placement
 
-Keep this tool in its own repository, separate from both `nexssp/flow` and `nexssp/kernel`. It is an integration-time developer tool, not a Flow language feature or a Kernel runtime primitive. That keeps the two core projects unchanged and lets library owners adopt the generator independently. This source project is not published remotely; creating a repository is a separate decision.
+Keep this tool separate from both `nexssp/flow` and `nexssp/kernel`. It is an integration-time developer tool, not a Flow language feature or a Kernel runtime primitive. That keeps the two core projects unchanged and lets library owners adopt the generator independently. The Go module path is `github.com/nexssp/flowgen`.
 
 ## Requirements
 
@@ -33,17 +35,25 @@ Run it with the canonical YAML definition:
 nflow-genlib generate --manifest nflow-genlib.yaml
 ```
 
-Until the source is published, use the built binary from this checkout. After a repository is created and a release is published, the usual `go install <module>/cmd/nflow-genlib@<version>` workflow can be added. The command writes only the generated file; its default is `nexssflow/genlib_generated.go` in the consumer module.
+Install the released command with `go install github.com/nexssp/flowgen/cmd/nflow-genlib@v0.1.0`, or build it from this checkout. The command writes only the generated file; its default is `nexssflow/genlib_generated.go` in the consumer module.
 
-`--func` is repeatable. If it is omitted, the action keys in `--manifest` are the explicit function allowlist; without either selector, generation fails. The generator never auto-exposes other exported functions. A manifest can also set `package`, `namespace`, `dir`, or `out`; corresponding command-line flags override those settings. With a manifest, the package defaults to `./library`, the namespace is inferred from the action names, and the directory defaults to the manifest's directory. The default output is `nexssflow/genlib_generated.go` within the selected directory. Relative `dir` and `out` values in YAML are resolved from the YAML file. The generated package is named `nexssflow`; it has a bundle ID equal to the selected namespace, a `Bundle` factory, an `init` registration, and one typed action per selected function. NFlow consumers load the bundle through Flow's ordinary `@require` path; the integration examples do not embed a custom Go host.
+`--func` is repeatable. If it is omitted, the action keys in `--manifest` are the explicit function allowlist; without either selector, generation fails. The generator never auto-exposes other exported functions. A manifest can also set `package`, `namespace`, `dir`, or `out`; corresponding command-line flags override those settings. With a manifest, the package defaults to `./library`, the namespace is inferred from the action names, and the directory defaults to the manifest's directory. The default output is `nexssflow/genlib_generated.go` within the selected directory. Relative `dir` and `out` values in YAML are resolved from the YAML file. By default, the generated `nexssflow` package contains a bundle factory and an `init` registration for NFlow consumers to load through Flow's ordinary `@require` path.
 
-## Runnable NFlow examples
+Use `--fragment` to add actions to an existing adapter without generating a second `Bundle` factory or `init` registration. It writes `nexssflow/genlib_<namespace>_actions.go` by default and exports a namespaced helper such as `GenlibRepoActions() []action.AnyAction`. Append its actions to the existing library:
 
-Each integration has a plain `.nflow` example, manifest, and generated bundle project. The `.nflow` source uses Flow's normal `@require` directive to load its local generated module—for example, the I/O source requires `../../generated/go_io`. Run it with the Flow CLI; there is no per-example Go host. The existing `catalog` example remains a separate basic library example.
+```go
+Actions: append(existingActions, GenlibRepoActions()...),
+```
+
+This keeps the existing adapter as the single owner of the bundle ID, library, and registration while letting FlowGen generate additional typed action bridges.
+
+## Flow examples through `@require`
+
+All six integrations have a plain `.nflow` example, manifest, and generated standalone bundle module. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. End-to-end execution with the installed stock Flow `v0.96.0` CLI is currently blocked by its Flow module-root detection bug; see the [current handover](docs/handover.md) for the exact result and next steps.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
-| `examples/catalog` | stays in the example module | `FindUser` | `examples/catalog/nflow-genlib.yaml` | `examples/catalog/nexssflow/genlib_generated.go` |
+| `examples/catalog` | `generated/catalog` | `FindUser` | `examples/catalog/nflow-genlib.yaml` | `generated/catalog/nexssflow/genlib_generated.go` |
 | `examples/io` | `generated/go_io` | `CopyText`, `ReadAllText`, `ReadLimitedText` | `examples/io/nflow-genlib.yaml` | `generated/go_io/nexssflow/genlib_generated.go` |
 | `examples/flag` | `generated/flag_repo` | `ParseFlags` | `examples/flag/nflow-genlib.yaml` | `generated/flag_repo/nexssflow/genlib_generated.go` |
 | `examples/os` | `generated/os_repo` | `InspectFile` | `examples/os/nflow-genlib.yaml` | `generated/os_repo/nexssflow/genlib_generated.go` |
@@ -63,20 +73,20 @@ generated/go_io/
 └── nexssflow/genlib_generated.go   # generated typed bundle
 ```
 
-The other integrations follow the same layout: each `examples/<name>` directory contains the NFlow source and the one canonical YAML definition; each `generated/*` project contains its wrapper package, standalone Go module, and generated bundle. The YAML is not copied into generated modules. Those modules can still be built and published independently. The I/O project is named `generated/go_io`; the other projects use names such as `generated/flag_repo`. Their checked-in module paths use `example.com/...` placeholders; change the module path to the intended repository path and regenerate before publishing. Local `@require` paths can then be replaced with the published module selector.
+Every integration follows the same layout: each `examples/<name>` directory contains the NFlow source and its canonical YAML definition; each `generated/*` project contains its wrapper package, standalone Go module, and generated bundle. The YAML is not copied into generated modules. Those modules can be built and published independently. Their checked-in module paths use `example.com/...` placeholders; change a module path to its intended repository path and regenerate before publishing. Local `@require` paths can then be replaced with the published module selector.
 
 Every manifest is keyed by the selected exported wrapper function. Its keys are an explicit allowlist, and its entries can also provide action names, descriptions, or safe error mappings. `make generate-example-<name>` reads that definition directly, selects the listed functions, and loads the package from the configured consumer module; other exported functions remain unavailable. No settings or YAML files are copied by Make.
 
 From the project root, generate one integration bundle without running its example, or generate and run that `.nflow` end to end. Each generation target passes only its YAML definition; package selection, action metadata, and consumer-module location come from the definition, with the standard output path supplied by the generator. The example targets use `nflow` from `PATH`; set `NFLOW` to another compatible CLI command if needed.
 
 ```sh
-make generate-example-io     # or: generate-example-flag, -os, -template, -xxhash
-make example-io              # or: example-flag, -os, -template, -xxhash
+make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash
+make example-catalog          # or: example-io, -flag, -os, -template, -xxhash
 make generate-examples       # generate all six bundles; do not run examples
-make example-nflow           # run catalog and all five @require-based integrations
+make example-nflow           # run all six @require-based integrations
 ```
 
-The catalog remains a separate example with its own small host. The five integration examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. The five generated integration bundle files are checked in so those folders are complete and independently buildable. The catalog bundle remains on-demand and gitignored, as before.
+All six examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
 
 ## Supported functions and payloads
 
