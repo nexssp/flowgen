@@ -1,15 +1,17 @@
 @require ../../generated/template_repo
 
-@schema RenderTemplateRequest {
+@schema render_template_request {
   template string
   name string
 }
-@schema RenderTemplateResult {
+@schema render_template_result {
   text string
 }
-@pipeline exercise(request: !RenderTemplateRequest): !RenderTemplateResult
-  template_repo.render_template(template: (request.template), name: (request.name))
+
+@pipeline exercise(request: !render_template_request): !render_template_result
+  template_repo.render_template(template: request.template, name: request.name)
     -> { text }
 @end
+
 pipeline.exercise(template: "Hello, {{name}}!", name: "Ada")
 @assert result.text == "Hello, Ada!"

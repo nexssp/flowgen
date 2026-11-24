@@ -1,17 +1,19 @@
 @require ../../generated/os_repo
 
-@schema InspectFileRequest {
+@schema inspect_file_request {
   path string
 }
-@schema InspectFileResult {
+@schema inspect_file_result {
   name string
   size int64
   is_directory bool
 }
-@pipeline exercise(request: !InspectFileRequest): !InspectFileResult
-  os_repo.inspect_file(path: (request.path))
+
+@pipeline exercise(request: !inspect_file_request): !inspect_file_result
+  os_repo.inspect_file(path: request.path)
     -> { name, size, is_directory }
 @end
+
 pipeline.exercise(path: "README.md")
 @assert result.name == "README.md"
 @assert result.size > 0

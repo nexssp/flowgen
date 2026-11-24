@@ -1,17 +1,19 @@
 @require ../../generated/flag_repo
 
-@schema ParseFlagsRequest {
+@schema parse_flags_request {
   args []string
 }
-@schema ParseFlagsResult {
+@schema parse_flags_result {
   name string
   limit int
   verbose bool
 }
-@pipeline exercise(request: !ParseFlagsRequest): !ParseFlagsResult
-  flag_repo.parse_flags(args: (request.args))
+
+@pipeline exercise(request: !parse_flags_request): !parse_flags_result
+  flag_repo.parse_flags(args: request.args)
     -> { name, limit, verbose }
 @end
+
 pipeline.exercise(args: ["-name", "Ada", "-limit", "7", "-verbose"])
 @assert result.name == "Ada"
 @assert result.limit == 7

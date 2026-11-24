@@ -14,7 +14,7 @@ Keep this tool separate from both `nexssp/flow` and `nexssp/kernel`. It is an in
 - Run the command from the consumer module or workspace that can load the library package.
 - A compatible Flow CLI (`nflow`) for running the integration examples through `@require`.
 
-The generator itself uses Flow `v0.94.0` for the existing `extensions/template.Render` helper and Kernel `v0.40.3`, the versions required by that Flow release. The generated bundle uses the stable `compiler.Bundle` / `compiler.Register` and typed `action.New` contracts, tested against Kernel `v0.40.3` in the example modules. No Flow or Kernel source changes are required.
+The generator itself uses Flow `v0.102.0` for the existing `extensions/template.Render` helper and Kernel `v1.0.0`, the version required by that Flow release. The generated bundle uses the stable `compiler.Bundle` / `compiler.Register` and typed `action.New` contracts, tested against Kernel `v1.0.0` in the example modules. No Flow or Kernel source changes are required.
 
 ## Build and test
 
@@ -49,7 +49,7 @@ This keeps the existing adapter as the single owner of the bundle ID, library, a
 
 ## Flow examples through `@require`
 
-All six integrations have a plain `.nflow` example, manifest, and generated standalone bundle module. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. End-to-end execution with the installed stock Flow `v0.96.0` CLI is currently blocked by its Flow module-root detection bug; see the [current handover](docs/handover.md) for the exact result and next steps.
+All six integrations have a plain `.nflow` example, manifest, and generated standalone bundle module. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples pass formatting, lint, and runtime assertions with Flow `v0.102.0`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root for local validation until that upstream detection issue is fixed. See the [current handover](docs/handover.md) for the verified commands.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |

@@ -1,14 +1,14 @@
 @require ../../generated/catalog
 
-@schema LookupRequest {
+@schema lookup_request {
   id string
 }
-@schema LookupResponse {
+@schema lookup_response {
   name string
 }
 
-@pipeline lookup(request: !LookupRequest): !LookupResponse
-  catalog.find_user(id: (request.id))
+@pipeline lookup(request: !lookup_request): !lookup_response
+  catalog.find_user(id: request.id)
 @end
 
 pipeline.lookup(id: "Julia")

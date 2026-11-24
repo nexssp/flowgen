@@ -1,36 +1,38 @@
 @require ../../generated/go_io
 
-@schema IOExampleRequest {
+@schema io_example_request {
   text string
   limit int64
 }
-@schema CopyTextResult {
+@schema copy_text_result {
   text string
   bytes int64
 }
-@schema ReadAllTextResult {
+@schema read_all_text_result {
   text string
   bytes int64
 }
-@schema ReadLimitedTextResult {
+@schema read_limited_text_result {
   text string
   bytes int64
 }
-@schema IOExampleResult {
-  copy CopyTextResult
-  read_all ReadAllTextResult
-  limited ReadLimitedTextResult
+@schema io_example_result {
+  copy copy_text_result
+  read_all read_all_text_result
+  limited read_limited_text_result
 }
-@pipeline exercise(request: !IOExampleRequest): !IOExampleResult
+
+@pipeline exercise(request: !io_example_request): !io_example_result
   parallel {
-    copy: go_io.copy_text(text: (request.text))
+    copy: go_io.copy_text(text: request.text)
     -> { text, bytes },
-    read_all: go_io.read_all_text(text: (request.text))
+    read_all: go_io.read_all_text(text: request.text)
     -> { text, bytes },
-    limited: go_io.read_limited_text(text: (request.text), limit: (request.limit))
+    limited: go_io.read_limited_text(text: request.text, limit: request.limit)
     -> { text, bytes },
   }
 @end
+
 pipeline.exercise(
   text: "Readable I/O with io.Copy",
   limit: 10,
