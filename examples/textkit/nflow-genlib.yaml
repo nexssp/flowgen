@@ -1,0 +1,12 @@
+dir: ../../generated/textkit
+actions:
+  Normalize:
+    name: textkit.normalize
+    description: Normalize whitespace and lowercase text
+    errors:
+      - is: ErrEmptyText
+        kind: Validation
+        message: Text must not be empty
+  CountWords:
+    name: textkit.count_words
+    description: Count whitespace-separated words

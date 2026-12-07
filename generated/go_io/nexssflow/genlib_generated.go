@@ -5,8 +5,8 @@ package nexssflow
 import (
 	context "context"
 	errors "errors"
-	genlib "example.com/go_io/library"
 	"github.com/nexssp/flow/compiler"
+	genlib "github.com/nexssp/flowgen/generated/go_io/library"
 	"github.com/nexssp/kernel/action"
 	xerr "github.com/nexssp/kernel/xerr"
 )

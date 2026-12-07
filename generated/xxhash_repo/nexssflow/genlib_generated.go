@@ -4,8 +4,8 @@ package nexssflow
 
 import (
 	context "context"
-	genlib "example.com/xxhash_repo/library"
 	"github.com/nexssp/flow/compiler"
+	genlib "github.com/nexssp/flowgen/generated/xxhash_repo/library"
 	"github.com/nexssp/kernel/action"
 )
 

@@ -1,6 +1,6 @@
 NFLOW ?= nflow
 
-.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash example-nflow example-catalog example-io example-flag example-os example-template example-xxhash
+.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit example-nflow example-catalog example-io example-flag example-os example-template example-xxhash example-textkit
 
 fmt:
 	gofmt -w $$(find . -name '*.go' -not -path './vendor/*')
@@ -8,7 +8,7 @@ fmt:
 test:
 	go test ./...
 
-generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash
+generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit
 
 generate-example-catalog:
 	go run ./cmd/nflow-genlib generate --manifest examples/catalog/nflow-genlib.yaml
@@ -28,7 +28,10 @@ generate-example-template:
 generate-example-xxhash:
 	go run ./cmd/nflow-genlib generate --manifest examples/xxhash/nflow-genlib.yaml
 
-example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash
+generate-example-textkit:
+	go run ./cmd/nflow-genlib generate --manifest examples/textkit/nflow-genlib.yaml
+
+example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash example-textkit
 
 example-catalog: generate-example-catalog
 	$(NFLOW) run examples/catalog/main.nflow --json
@@ -47,6 +50,10 @@ example-template: generate-example-template
 
 example-xxhash: generate-example-xxhash
 	$(NFLOW) run examples/xxhash/main.nflow --json
+
+example-textkit: generate-example-textkit
+	$(NFLOW) run examples/textkit/normalize.nflow --json
+	$(NFLOW) run examples/textkit/analyze.nflow --json
 
 build:
 	go build -o nflow-genlib ./cmd/nflow-genlib

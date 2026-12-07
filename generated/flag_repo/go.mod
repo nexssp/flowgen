@@ -1,9 +1,9 @@
-module example.com/flag_repo
+module github.com/nexssp/flowgen/generated/flag_repo
 
 go 1.27.4
 
 require (
-	github.com/nexssp/flow v0.102.0
+	github.com/nexssp/flow v0.117.1
 	github.com/nexssp/kernel v1.0.0
 )
 

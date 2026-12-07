@@ -14,7 +14,7 @@ Keep this tool separate from both `nexssp/flow` and `nexssp/kernel`. It is an in
 - Run the command from the consumer module or workspace that can load the library package.
 - A compatible Flow CLI (`nflow`) for running the integration examples through `@require`.
 
-The generator itself uses Flow `v0.102.0` for the existing `extensions/template.Render` helper and Kernel `v1.0.0`, the version required by that Flow release. The generated bundle uses the stable `compiler.Bundle` / `compiler.Register` and typed `action.New` contracts, tested against Kernel `v1.0.0` in the example modules. No Flow or Kernel source changes are required.
+Flowgen and its generated example bundles use Flow `v0.117.1` and Kernel `v1.0.0`. The generated bundles use the stable `compiler.Bundle` / `compiler.Register` and typed `action.New` contracts. No Flow or Kernel source changes are required.
 
 ## Build and test
 
@@ -49,7 +49,7 @@ This keeps the existing adapter as the single owner of the bundle ID, library, a
 
 ## Flow examples through `@require`
 
-All six integrations have a plain `.nflow` example, manifest, and generated standalone bundle module. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples pass formatting, lint, and runtime assertions with Flow `v0.102.0`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root for local validation until that upstream detection issue is fixed. See the [current handover](docs/handover.md) for the verified commands.
+All seven integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
@@ -59,6 +59,7 @@ All six integrations have a plain `.nflow` example, manifest, and generated stan
 | `examples/os` | `generated/os_repo` | `InspectFile` | `examples/os/nflow-genlib.yaml` | `generated/os_repo/nexssflow/genlib_generated.go` |
 | `examples/template` | `generated/template_repo` | `RenderTemplate` | `examples/template/nflow-genlib.yaml` | `generated/template_repo/nexssflow/genlib_generated.go` |
 | `examples/xxhash` | `generated/xxhash_repo` | `HashText` | `examples/xxhash/nflow-genlib.yaml` | `generated/xxhash_repo/nexssflow/genlib_generated.go` |
+| `examples/textkit` | `generated/textkit` | `Normalize`, `CountWords` | `examples/textkit/nflow-genlib.yaml` | `generated/textkit/nexssflow/genlib_generated.go` |
 
 For example, the I/O integration contains:
 
@@ -73,20 +74,20 @@ generated/go_io/
 └── nexssflow/genlib_generated.go   # generated typed bundle
 ```
 
-Every integration follows the same layout: each `examples/<name>` directory contains the NFlow source and its canonical YAML definition; each `generated/*` project contains its wrapper package, standalone Go module, and generated bundle. The YAML is not copied into generated modules. Those modules can be built and published independently. Their checked-in module paths use `example.com/...` placeholders; change a module path to its intended repository path and regenerate before publishing. Local `@require` paths can then be replaced with the published module selector.
+Every integration follows the same layout: each `examples/<name>` directory contains the NFlow source and its canonical YAML definition; each `generated/*` project contains its wrapper package, standalone Go module, and generated bundle. The YAML is not copied into generated modules. Their module paths use the canonical Flowgen namespace, `github.com/nexssp/flowgen/generated/<name>`. If a bundle is moved to another repository, update its module path and regenerate before publishing; local `@require` paths can then be replaced with the published module selector.
 
 Every manifest is keyed by the selected exported wrapper function. Its keys are an explicit allowlist, and its entries can also provide action names, descriptions, or safe error mappings. `make generate-example-<name>` reads that definition directly, selects the listed functions, and loads the package from the configured consumer module; other exported functions remain unavailable. No settings or YAML files are copied by Make.
 
-From the project root, generate one integration bundle without running its example, or generate and run that `.nflow` end to end. Each generation target passes only its YAML definition; package selection, action metadata, and consumer-module location come from the definition, with the standard output path supplied by the generator. The example targets use `nflow` from `PATH`; set `NFLOW` to another compatible CLI command if needed.
+From the project root, generate one integration bundle without running its example, or generate and run that `.nflow` end to end. Each generation target passes only its YAML definition; package selection, action metadata, and consumer-module location come from the definition, with the standard output path supplied by the generator. The example targets use `nflow` from `PATH`; set `NFLOW` to another compatible CLI command if needed. Flow v0.117.1 can misidentify this checkout when running the examples; see the [handover](docs/handover.md) for the verified workaround.
 
 ```sh
-make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash
-make example-catalog          # or: example-io, -flag, -os, -template, -xxhash
-make generate-examples       # generate all six bundles; do not run examples
-make example-nflow           # run all six @require-based integrations
+make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash, -textkit
+make example-catalog          # or: example-io, -flag, -os, -template, -xxhash, -textkit
+make generate-examples       # generate all seven bundles; do not run examples
+make example-nflow           # run all seven @require-based integrations
 ```
 
-All six examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
+All seven examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
 
 ## Supported functions and payloads
 

@@ -1,9 +1,9 @@
-module example.com/go_io
+module github.com/nexssp/flowgen/generated/go_io
 
 go 1.27.4
 
 require (
-	github.com/nexssp/flow v0.102.0
+	github.com/nexssp/flow v0.117.1
 	github.com/nexssp/kernel v1.0.0
 )
 

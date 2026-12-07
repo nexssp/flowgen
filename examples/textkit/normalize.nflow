@@ -1,0 +1,12 @@
+@require ../../generated/textkit
+@schema normalize_request {
+  text string
+}
+@schema normalize_response {
+  text string
+}
+@pipeline normalize(request: !normalize_request): !normalize_response
+  textkit.normalize(text: request.text)
+@end
+pipeline.normalize(text: "  Hello,   NFlow!  ")
+@assert result.text == "hello, nflow!"

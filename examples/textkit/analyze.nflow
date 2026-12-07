@@ -1,0 +1,16 @@
+@require ../../generated/textkit
+@schema analyze_request {
+  text string
+}
+@schema analyze_response {
+  text string
+  words int
+}
+@pipeline analyze(request: !analyze_request): !analyze_response
+  textkit.normalize(text: request.text) as normalized
+    -> textkit.count_words(text: normalized.Text) as counted
+    -> { text: normalized.Text, words: counted.Count }
+@end
+pipeline.analyze(text: "  Hello,   NFlow!  Flowgen makes Go helpers callable. ")
+@assert result.text == "hello, nflow! flowgen makes go helpers callable."
+@assert result.words == 7

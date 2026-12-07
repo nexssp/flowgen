@@ -4,8 +4,8 @@ package nexssflow
 
 import (
 	context "context"
-	genlib "example.com/template_repo/library"
 	"github.com/nexssp/flow/compiler"
+	genlib "github.com/nexssp/flowgen/generated/template_repo/library"
 	"github.com/nexssp/kernel/action"
 )
 

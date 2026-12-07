@@ -1,10 +1,10 @@
-module example.com/xxhash_repo
+module github.com/nexssp/flowgen/generated/xxhash_repo
 
 go 1.27.4
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0
-	github.com/nexssp/flow v0.102.0
+	github.com/nexssp/flow v0.117.1
 	github.com/nexssp/kernel v1.0.0
 )
 
