@@ -1,0 +1,41 @@
+@require ../../generated/money
+
+@schema order_line {
+  description string
+  unit_price string
+  quantity int64
+  vat_percent string
+}
+@schema order_request {
+  lines []order_line
+}
+@schema report_line {
+  description string
+  net string
+  vat string
+  gross string
+}
+@schema order_report {
+  lines []report_line
+  net string
+  vat string
+  gross string
+}
+
+@pipeline report(request: !order_request): !order_report
+  assert(len(request.lines) > 0, "an order must contain at least one line")
+    -> money.build_order_report(lines: request.lines)
+@end
+
+pipeline.report(lines: [
+    { description: "API plan", unit_price: "19.99", quantity: 3, vat_percent: "23" },
+    { description: "Shipping", unit_price: "2.50", quantity: 2, vat_percent: "8" },
+])
+@assert {
+  lines[0].net == "59.97"
+  lines[0].vat == "13.79"
+  lines[1].gross == "5.40"
+  net == "64.97"
+  vat == "14.19"
+  gross == "79.16"
+}

@@ -1,0 +1,9 @@
+dir: ../../generated/money
+actions:
+  BuildOrderReport:
+    name: money.build_order_report
+    description: Build an exact-decimal order report with per-line VAT
+    errors:
+      - is: ErrInvalidInput
+        kind: Validation
+        message: The order is invalid

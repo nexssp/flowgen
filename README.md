@@ -49,7 +49,7 @@ This keeps the existing adapter as the single owner of the bundle ID, library, a
 
 ## Flow examples through `@require`
 
-All seven integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
+All eight integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
@@ -60,6 +60,7 @@ All seven integrations have plain `.nflow` examples, manifests, and generated st
 | `examples/template` | `generated/template_repo` | `RenderTemplate` | `examples/template/nflow-genlib.yaml` | `generated/template_repo/nexssflow/genlib_generated.go` |
 | `examples/xxhash` | `generated/xxhash_repo` | `HashText` | `examples/xxhash/nflow-genlib.yaml` | `generated/xxhash_repo/nexssflow/genlib_generated.go` |
 | `examples/textkit` | `generated/textkit` | `Normalize`, `CountWords` | `examples/textkit/nflow-genlib.yaml` | `generated/textkit/nexssflow/genlib_generated.go` |
+| `examples/money` | `generated/money` | `BuildOrderReport` | `examples/money/nflow-genlib.yaml` | `generated/money/nexssflow/genlib_generated.go` |
 
 For example, the I/O integration contains:
 
@@ -81,10 +82,10 @@ Every manifest is keyed by the selected exported wrapper function. Its keys are 
 From the project root, generate one integration bundle without running its example, or generate and run that `.nflow` end to end. Each generation target passes only its YAML definition; package selection, action metadata, and consumer-module location come from the definition, with the standard output path supplied by the generator. The example targets use `nflow` from `PATH`; set `NFLOW` to another compatible CLI command if needed. Flow v0.117.1 can misidentify this checkout when running the examples; see the [handover](docs/handover.md) for the verified workaround.
 
 ```sh
-make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash, -textkit
-make example-catalog          # or: example-io, -flag, -os, -template, -xxhash, -textkit
-make generate-examples       # generate all seven bundles; do not run examples
-make example-nflow           # run all seven @require-based integrations
+make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash, -textkit, -money
+make example-catalog          # or: example-io, -flag, -os, -template, -xxhash, -textkit, -money
+make generate-examples       # generate all eight bundles; do not run examples
+make example-nflow           # run all eight @require-based integrations
 ```
 
 All seven examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
