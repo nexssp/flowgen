@@ -1,6 +1,7 @@
 package output
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,7 +9,7 @@ import (
 
 func WriteAtomic(path string, data []byte) error {
 	if path == "" {
-		return fmt.Errorf("output path is required")
+		return errors.New("output path is required")
 	}
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {

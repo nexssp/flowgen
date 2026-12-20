@@ -173,7 +173,7 @@ func TestGenerateFailureLeavesExistingOutputUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(after) != string(previous) {
+	if !bytes.Equal(after, previous) {
 		t.Fatalf("failed generation changed output to %q", after)
 	}
 }

@@ -43,7 +43,7 @@ func Decode(r io.Reader) (*Manifest, error) {
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return nil, fmt.Errorf("decode manifest: multiple YAML documents are not supported")
+			return nil, errors.New("decode manifest: multiple YAML documents are not supported")
 		}
 		return nil, fmt.Errorf("decode manifest trailing content: %w", err)
 	}
@@ -52,7 +52,7 @@ func Decode(r io.Reader) (*Manifest, error) {
 	}
 	for functionName, action := range result.Actions {
 		if strings.TrimSpace(functionName) == "" {
-			return nil, fmt.Errorf("manifest action function name is required")
+			return nil, errors.New("manifest action function name is required")
 		}
 		for index, rule := range action.Errors {
 			if (strings.TrimSpace(rule.Is) == "") == (strings.TrimSpace(rule.As) == "") {

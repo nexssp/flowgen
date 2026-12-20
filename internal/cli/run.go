@@ -30,7 +30,7 @@ func (list *stringList) Set(value string) error {
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		printUsage(stderr)
-		return fmt.Errorf("expected a command")
+		return errors.New("expected a command")
 	}
 	switch args[0] {
 	case "generate":
@@ -47,19 +47,27 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 }
 
+type generateConfig struct {
+	importPath   string
+	namespace    string
+	manifestPath string
+	directory    string
+	outputPath   string
+	fragment     bool
+}
+
 func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	var importPath, namespace, manifestPath, outputPath, directory string
-	var fragmentOutput bool
+	var cfg generateConfig
 	var functions stringList
-	flags.StringVar(&importPath, "package", "", "override Go package import path from --manifest")
-	flags.StringVar(&namespace, "namespace", "", "override canonical NFlow action namespace from --manifest")
+	flags.StringVar(&cfg.importPath, "package", "", "override Go package import path from --manifest")
+	flags.StringVar(&cfg.namespace, "namespace", "", "override canonical NFlow action namespace from --manifest")
 	flags.Var(&functions, "func", "exported function to expose (repeatable; or select functions with --manifest)")
-	flags.StringVar(&manifestPath, "manifest", "", "YAML generation definition and action metadata")
-	flags.StringVar(&outputPath, "out", "", "override generated Go file path (default: mode-specific file in nexssflow/ under --dir)")
-	flags.StringVar(&directory, "dir", "", "override consumer module or workspace directory from --manifest")
-	flags.BoolVar(&fragmentOutput, "fragment", false, "generate an action-list helper without a bundle or registration")
+	flags.StringVar(&cfg.manifestPath, "manifest", "", "YAML generation definition and action metadata")
+	flags.StringVar(&cfg.outputPath, "out", "", "override generated Go file path (default: mode-specific file in nexssflow/ under --dir)")
+	flags.StringVar(&cfg.directory, "dir", "", "override consumer module or workspace directory from --manifest")
+	flags.BoolVar(&cfg.fragment, "fragment", false, "generate an action-list helper without a bundle or registration")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -69,103 +77,128 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", flags.Args())
 	}
-	var actionManifest *manifest.Manifest
-	if manifestPath != "" {
-		file, err := os.Open(manifestPath)
-		if err != nil {
-			return fmt.Errorf("open manifest %q: %w", manifestPath, err)
-		}
-		decoded, decodeErr := manifest.Decode(file)
-		closeErr := file.Close()
-		if decodeErr != nil {
-			return decodeErr
-		}
-		if closeErr != nil {
-			return fmt.Errorf("close manifest %q: %w", manifestPath, closeErr)
-		}
-		actionManifest = decoded
-		manifestAbsolutePath, err := filepath.Abs(manifestPath)
-		if err != nil {
-			return fmt.Errorf("resolve manifest path %q: %w", manifestPath, err)
-		}
-		manifestDirectory := filepath.Dir(manifestAbsolutePath)
-		if importPath == "" {
-			importPath = decoded.Package
-			if importPath == "" {
-				importPath = "./library"
-			}
-		}
-		if namespace == "" {
-			namespace = decoded.Namespace
-			if namespace == "" {
-				namespace = manifestNamespace(decoded)
-			}
-		}
-		if directory == "" {
-			directory = decoded.Dir
-			if directory == "" {
-				directory = manifestDirectory
-			} else if !filepath.IsAbs(directory) {
-				directory = filepath.Join(manifestDirectory, directory)
-			}
-		}
-		if outputPath == "" && decoded.Out != "" {
-			outputPath = decoded.Out
-			if !filepath.IsAbs(outputPath) {
-				outputPath = filepath.Join(manifestDirectory, outputPath)
-			}
-		}
+
+	manifestValue, err := applyManifest(&cfg)
+	if err != nil {
+		return err
 	}
-	if directory == "" {
-		directory = "."
+	if pathErr := finalizePaths(&cfg); pathErr != nil {
+		return pathErr
 	}
-	if outputPath == "" {
-		fileName := "genlib_generated.go"
-		if fragmentOutput {
-			fileName = "genlib_" + namespace + "_actions.go"
-		}
-		outputPath = filepath.Join(directory, "nexssflow", fileName)
-	}
-	if importPath == "" || namespace == "" {
-		return fmt.Errorf("--package and --namespace are required when they cannot be read from --manifest")
-	}
-	if len(functions) == 0 && actionManifest != nil {
-		for functionName := range actionManifest.Actions {
-			functions = append(functions, functionName)
-		}
-		sort.Strings(functions)
+	if len(functions) == 0 && manifestValue != nil {
+		functions = append(functions, manifestFunctions(manifestValue)...)
 	}
 	if len(functions) == 0 {
-		return fmt.Errorf("at least one --func or an action in --manifest is required")
+		return errors.New("at least one --func or an action in --manifest is required")
 	}
 
 	bundle, err := generator.Analyze(ctx, generator.AnalyzeOptions{
-		ImportPath: importPath,
-		Namespace:  namespace,
+		ImportPath: cfg.importPath,
+		Namespace:  cfg.namespace,
 		Functions:  functions,
-		Directory:  directory,
-		Manifest:   actionManifest,
+		Directory:  cfg.directory,
+		Manifest:   manifestValue,
 	})
 	if err != nil {
 		return err
 	}
-	render := sourcegen.RenderBundleSource
-	if fragmentOutput {
-		render = sourcegen.RenderActionsFragment
-	}
-	source, err := render(bundle)
+	source, err := renderBundle(&cfg, bundle)
 	if err != nil {
 		return err
 	}
-	if err := output.WriteAtomic(outputPath, source); err != nil {
-		return err
+	if writeErr := output.WriteAtomic(cfg.outputPath, source); writeErr != nil {
+		return writeErr
 	}
 	mode := ""
-	if fragmentOutput {
+	if cfg.fragment {
 		mode = " as an action fragment"
 	}
-	_, err = fmt.Fprintf(stdout, "generated %d action(s)%s in %s\n", len(bundle.Actions), mode, outputPath)
+	_, err = fmt.Fprintf(stdout, "generated %d action(s)%s in %s\n", len(bundle.Actions), mode, cfg.outputPath)
 	return err
+}
+
+func applyManifest(cfg *generateConfig) (*manifest.Manifest, error) {
+	if cfg.manifestPath == "" {
+		return &manifest.Manifest{Actions: map[string]manifest.Action{}}, nil
+	}
+	file, err := os.Open(cfg.manifestPath)
+	if err != nil {
+		return nil, fmt.Errorf("open manifest %q: %w", cfg.manifestPath, err)
+	}
+	decoded, decodeErr := manifest.Decode(file)
+	closeErr := file.Close()
+	if decodeErr != nil {
+		return nil, decodeErr
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("close manifest %q: %w", cfg.manifestPath, closeErr)
+	}
+	manifestAbsolutePath, err := filepath.Abs(cfg.manifestPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve manifest path %q: %w", cfg.manifestPath, err)
+	}
+	manifestDirectory := filepath.Dir(manifestAbsolutePath)
+	if cfg.importPath == "" {
+		cfg.importPath = decoded.Package
+		if cfg.importPath == "" {
+			cfg.importPath = "./library"
+		}
+	}
+	if cfg.namespace == "" {
+		cfg.namespace = decoded.Namespace
+		if cfg.namespace == "" {
+			cfg.namespace = manifestNamespace(decoded)
+		}
+	}
+	if cfg.directory == "" {
+		cfg.directory = decoded.Dir
+		if cfg.directory == "" {
+			cfg.directory = manifestDirectory
+		} else if !filepath.IsAbs(cfg.directory) {
+			cfg.directory = filepath.Join(manifestDirectory, cfg.directory)
+		}
+	}
+	if cfg.outputPath == "" && decoded.Out != "" {
+		cfg.outputPath = decoded.Out
+		if !filepath.IsAbs(cfg.outputPath) {
+			cfg.outputPath = filepath.Join(manifestDirectory, cfg.outputPath)
+		}
+	}
+	return decoded, nil
+}
+
+func finalizePaths(cfg *generateConfig) error {
+	if cfg.directory == "" {
+		cfg.directory = "."
+	}
+	if cfg.outputPath == "" {
+		fileName := "genlib_generated.go"
+		if cfg.fragment {
+			fileName = "genlib_" + cfg.namespace + "_actions.go"
+		}
+		cfg.outputPath = filepath.Join(cfg.directory, "nexssflow", fileName)
+	}
+	if cfg.importPath == "" || cfg.namespace == "" {
+		return errors.New("--package and --namespace are required when they cannot be read from --manifest")
+	}
+	return nil
+}
+
+func manifestFunctions(manifestValue *manifest.Manifest) []string {
+	functions := make([]string, 0, len(manifestValue.Actions))
+	for functionName := range manifestValue.Actions {
+		functions = append(functions, functionName)
+	}
+	sort.Strings(functions)
+	return functions
+}
+
+func renderBundle(cfg *generateConfig, bundle generator.BundleSpec) ([]byte, error) {
+	render := sourcegen.RenderBundleSource
+	if cfg.fragment {
+		render = sourcegen.RenderActionsFragment
+	}
+	return render(bundle)
 }
 
 func manifestNamespace(actionManifest *manifest.Manifest) string {

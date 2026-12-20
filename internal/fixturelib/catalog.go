@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	catalog "github.com/nexssp/flowgen/internal/errsource"
 	"github.com/nexssp/kernel/xctx"
 	"github.com/nexssp/kernel/xerr"
+
+	catalog "github.com/nexssp/flowgen/internal/errsource"
 )
 
 type Request struct {

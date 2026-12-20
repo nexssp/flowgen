@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/nexssp/flowgen/internal/fixturelib"
 	"github.com/nexssp/kernel/action"
+
+	"github.com/nexssp/flowgen/internal/fixturelib"
 )
 
 func BenchmarkActionWrapperComparison(b *testing.B) {
@@ -27,7 +28,7 @@ func BenchmarkActionWrapperComparison(b *testing.B) {
 
 	b.Run("generated", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		for range b.N {
 			if _, err := generated.DoAny(ctx, request); err != nil {
 				b.Fatal(err)
 			}
@@ -35,7 +36,7 @@ func BenchmarkActionWrapperComparison(b *testing.B) {
 	})
 	b.Run("handwritten", func(b *testing.B) {
 		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
+		for range b.N {
 			if _, err := handwritten.DoAny(ctx, request); err != nil {
 				b.Fatal(err)
 			}

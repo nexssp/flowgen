@@ -2,6 +2,7 @@
 package sourcegen
 
 import (
+	"errors"
 	"fmt"
 	"go/format"
 	"go/parser"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	flowtemplate "github.com/nexssp/flow/extensions/template"
+
 	"github.com/nexssp/flowgen/internal/generator"
 )
 
@@ -87,13 +89,13 @@ func renderSource(spec generator.BundleSpec, template, outputKind string) ([]byt
 		return nil, fmt.Errorf("sourcegen: invalid package name %q", spec.PackageName)
 	}
 	if strings.TrimSpace(spec.ID) == "" {
-		return nil, fmt.Errorf("sourcegen: bundle ID is required")
+		return nil, errors.New("sourcegen: bundle ID is required")
 	}
 	if err := generator.ValidateNamespace(spec.ID); err != nil {
 		return nil, fmt.Errorf("sourcegen: invalid bundle ID %q", spec.ID)
 	}
 	if len(spec.Actions) == 0 {
-		return nil, fmt.Errorf("sourcegen: at least one action is required")
+		return nil, errors.New("sourcegen: at least one action is required")
 	}
 
 	imports, err := sortedImports(spec.Imports)
@@ -159,7 +161,7 @@ func sortedImports(input []generator.ImportSpec) ([]templateImport, error) {
 func actionsFragmentFunctionName(namespace string) string {
 	var name strings.Builder
 	name.WriteString("Genlib")
-	for _, part := range strings.Split(namespace, "_") {
+	for part := range strings.SplitSeq(namespace, "_") {
 		name.WriteString(strings.ToUpper(part[:1]))
 		name.WriteString(part[1:])
 	}
@@ -171,24 +173,24 @@ func sortedActions(input []generator.ActionSpec, namespace string) ([]templateAc
 	actions := append([]generator.ActionSpec(nil), input...)
 	sort.Slice(actions, func(i, j int) bool { return actions[i].Name < actions[j].Name })
 	result := make([]templateAction, 0, len(actions))
-	for i, item := range actions {
-		if strings.TrimSpace(item.Name) == "" {
-			return nil, fmt.Errorf("sourcegen: action name is required")
+	for i := range actions {
+		if strings.TrimSpace(actions[i].Name) == "" {
+			return nil, errors.New("sourcegen: action name is required")
 		}
-		if !generator.IsCanonicalActionName(item.Name, namespace) {
-			return nil, fmt.Errorf("sourcegen: action name %q is not canonical for namespace %q", item.Name, namespace)
+		if !generator.IsCanonicalActionName(actions[i].Name, namespace) {
+			return nil, fmt.Errorf("sourcegen: action name %q is not canonical for namespace %q", actions[i].Name, namespace)
 		}
-		if strings.TrimSpace(item.FunctionName) == "" || strings.TrimSpace(item.LibraryAlias) == "" || strings.TrimSpace(item.RequestType) == "" || strings.TrimSpace(item.ResponseType) == "" {
-			return nil, fmt.Errorf("sourcegen: action %q has incomplete typed metadata", item.Name)
+		if strings.TrimSpace(actions[i].FunctionName) == "" || strings.TrimSpace(actions[i].LibraryAlias) == "" || strings.TrimSpace(actions[i].RequestType) == "" || strings.TrimSpace(actions[i].ResponseType) == "" {
+			return nil, fmt.Errorf("sourcegen: action %q has incomplete typed metadata", actions[i].Name)
 		}
-		if i > 0 && actions[i-1].Name == item.Name {
-			return nil, fmt.Errorf("sourcegen: duplicate action name %q", item.Name)
+		if i > 0 && actions[i-1].Name == actions[i].Name {
+			return nil, fmt.Errorf("sourcegen: duplicate action name %q", actions[i].Name)
 		}
-		expression := buildActionExpression(item)
+		expression := buildActionExpression(actions[i])
 		if _, err := parser.ParseExpr(expression); err != nil {
-			return nil, fmt.Errorf("sourcegen: generated expression for action %q is invalid: %w", item.Name, err)
+			return nil, fmt.Errorf("sourcegen: generated expression for action %q is invalid: %w", actions[i].Name, err)
 		}
-		result = append(result, templateAction{Name: item.Name, Expression: expression})
+		result = append(result, templateAction{Name: actions[i].Name, Expression: expression})
 	}
 	return result, nil
 }

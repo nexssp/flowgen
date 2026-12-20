@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/nexssp/flow/compiler"
-	"github.com/nexssp/flowgen/internal/errsource"
-	"github.com/nexssp/flowgen/internal/fixturelib"
 	"github.com/nexssp/kernel/action"
 	"github.com/nexssp/kernel/xerr"
+
+	"github.com/nexssp/flowgen/internal/errsource"
+	"github.com/nexssp/flowgen/internal/fixturelib"
 )
 
 func TestGeneratedBundleMetadataAndActions(t *testing.T) {
@@ -45,7 +46,11 @@ func TestGeneratedBundleMetadataAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Echo DoAny() error = %v", err)
 	}
-	if got := response.(fixturelib.Response).Name; got != "alpha" {
+	echoResponse, ok := response.(fixturelib.Response)
+	if !ok {
+		t.Fatalf("Echo response type = %T, want fixturelib.Response", response)
+	}
+	if got := echoResponse.Name; got != "alpha" {
 		t.Fatalf("Echo response = %q, want alpha", got)
 	}
 }
@@ -65,7 +70,11 @@ func TestGeneratedActionFragmentComposesIntoExistingBundle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fragment action DoAny() error = %v", err)
 	}
-	if got := response.(fixturelib.Response).Name; got != "composed" {
+	fragmentResponse, ok := response.(fixturelib.Response)
+	if !ok {
+		t.Fatalf("fragment action response type = %T, want fixturelib.Response", response)
+	}
+	if got := fragmentResponse.Name; got != "composed" {
 		t.Fatalf("fragment action response = %q, want composed", got)
 	}
 	if _, err := fragmentAction.DoAny(context.Background(), fixturelib.Request{ID: "missing"}); xerr.KindFrom(err) != xerr.KindInternal || !errors.Is(err, fixturelib.ErrUserNotFound) {
@@ -81,7 +90,11 @@ func TestGeneratedContextAndErrorBehavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EchoContext DoAny() error = %v", err)
 	}
-	if got := response.(fixturelib.Response).Name; got != "echo/tenant-a" {
+	echoContextResponse, ok := response.(fixturelib.Response)
+	if !ok {
+		t.Fatalf("EchoContext response type = %T, want fixturelib.Response", response)
+	}
+	if got := echoContextResponse.Name; got != "echo/tenant-a" {
 		t.Fatalf("EchoContext response = %q, want context value", got)
 	}
 
@@ -90,7 +103,11 @@ func TestGeneratedContextAndErrorBehavior(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindUser DoAny() error = %v", err)
 	}
-	if got := response.(fixturelib.Response).Name; got != "u-123/tenant-a" {
+	findUserResponse, ok := response.(fixturelib.Response)
+	if !ok {
+		t.Fatalf("FindUser response type = %T, want fixturelib.Response", response)
+	}
+	if got := findUserResponse.Name; got != "u-123/tenant-a" {
 		t.Fatalf("FindUser response = %q, want context value to pass through", got)
 	}
 
@@ -107,8 +124,7 @@ func TestGeneratedContextAndErrorBehavior(t *testing.T) {
 	if xerr.KindFrom(err) != xerr.KindValidation {
 		t.Fatalf("validation error kind = %q, want Validation", xerr.KindFrom(err))
 	}
-	var validationError *fixturelib.ValidationError
-	if !errors.As(err, &validationError) {
+	if _, ok := errors.AsType[*fixturelib.ValidationError](err); !ok {
 		t.Fatalf("mapped validation error does not preserve typed cause: %v", err)
 	}
 
@@ -138,8 +154,7 @@ func TestImportedErrorMappingsAndFallback(t *testing.T) {
 	if xerr.KindFrom(err) != xerr.KindDatabase {
 		t.Fatalf("typed imported error kind = %q, want Database", xerr.KindFrom(err))
 	}
-	var dependencyError *errsource.DependencyError
-	if !errors.As(err, &dependencyError) {
+	if _, ok := errors.AsType[*errsource.DependencyError](err); !ok {
 		t.Fatalf("typed imported error does not preserve its cause: %v", err)
 	}
 

@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -11,9 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nexssp/flowgen/internal/manifest"
 	"github.com/nexssp/kernel/xerr"
 	"golang.org/x/tools/go/packages"
+
+	"github.com/nexssp/flowgen/internal/manifest"
 )
 
 const (
@@ -32,50 +34,28 @@ type AnalyzeOptions struct {
 
 func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 	if strings.TrimSpace(options.ImportPath) == "" {
-		return BundleSpec{}, fmt.Errorf("package import path is required")
+		return BundleSpec{}, errors.New("package import path is required")
 	}
 	if err := ValidateNamespace(options.Namespace); err != nil {
 		return BundleSpec{}, err
 	}
 	if len(options.Functions) == 0 {
-		return BundleSpec{}, fmt.Errorf("at least one --func must be selected")
+		return BundleSpec{}, errors.New("at least one --func must be selected")
 	}
 	functions := append([]string(nil), options.Functions...)
 	sort.Strings(functions)
 	for i, name := range functions {
 		if strings.TrimSpace(name) == "" {
-			return BundleSpec{}, fmt.Errorf("function name must not be empty")
+			return BundleSpec{}, errors.New("function name must not be empty")
 		}
 		if i > 0 && functions[i-1] == name {
 			return BundleSpec{}, fmt.Errorf("function %q was selected more than once", name)
 		}
 	}
 
-	loaded, err := packages.Load(&packages.Config{
-		Context: ctx,
-		Dir:     options.Directory,
-		Mode:    packages.LoadAllSyntax,
-	}, options.ImportPath)
+	pkg, err := loadPackage(ctx, options)
 	if err != nil {
-		return BundleSpec{}, fmt.Errorf("load package %q: %w", options.ImportPath, err)
-	}
-	if len(loaded) != 1 {
-		return BundleSpec{}, fmt.Errorf("load package %q: expected one package, found %d", options.ImportPath, len(loaded))
-	}
-	pkg := loaded[0]
-	if pkg.Types == nil {
-		return BundleSpec{}, fmt.Errorf("load package %q: type information is unavailable", options.ImportPath)
-	}
-	if len(pkg.Errors) > 0 {
-		diagnostics := make([]string, len(pkg.Errors))
-		for i, packageError := range pkg.Errors {
-			diagnostics[i] = packageError.Error()
-		}
-		sort.Strings(diagnostics)
-		return BundleSpec{}, fmt.Errorf("load package %q: %s", options.ImportPath, strings.Join(diagnostics, "; "))
-	}
-	if pkg.PkgPath != "" && !strings.HasPrefix(options.ImportPath, ".") && pkg.PkgPath != options.ImportPath {
-		return BundleSpec{}, fmt.Errorf("load package %q: resolved unexpected package %q", options.ImportPath, pkg.PkgPath)
+		return BundleSpec{}, err
 	}
 	if pkg.PkgPath != "" {
 		options.ImportPath = pkg.PkgPath
@@ -85,79 +65,13 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 	if manifestValue == nil {
 		manifestValue = &manifest.Manifest{Actions: map[string]manifest.Action{}}
 	}
-	selected := make(map[string]struct{}, len(functions))
-	for _, name := range functions {
-		selected[name] = struct{}{}
-	}
-	for name := range manifestValue.Actions {
-		if _, ok := selected[name]; !ok {
-			return BundleSpec{}, fmt.Errorf("manifest action %q is not in the explicit --func allowlist", name)
-		}
+	if allowlistErr := validateManifestAllowlist(manifestValue, functions); allowlistErr != nil {
+		return BundleSpec{}, allowlistErr
 	}
 
-	functionsToGenerate := make([]rawFunction, 0, len(functions))
-	for _, name := range functions {
-		object := pkg.Types.Scope().Lookup(name)
-		function, ok := object.(*types.Func)
-		if !ok || function == nil {
-			return BundleSpec{}, fmt.Errorf("package %q: selected %q is not a package-level function", options.ImportPath, name)
-		}
-		if !function.Exported() {
-			return BundleSpec{}, fmt.Errorf("package %q: selected function %q is not exported", options.ImportPath, name)
-		}
-		signature, ok := function.Type().(*types.Signature)
-		if !ok {
-			return BundleSpec{}, fmt.Errorf("package %q function %q: unsupported signature %s", options.ImportPath, name, types.TypeString(function.Type(), nil))
-		}
-		if signature.TypeParams() != nil && signature.TypeParams().Len() != 0 {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "generic functions are not supported")
-		}
-		if signature.Variadic() {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "variadic functions are not supported")
-		}
-		if signature.Params().Len() < 1 || signature.Params().Len() > 2 {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "expected one request parameter and an optional leading context.Context")
-		}
-		hasContext := signature.Params().Len() == 2
-		requestParameter := signature.Params().At(0)
-		if hasContext {
-			contextType, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Named)
-			if !ok || contextType.Obj().Name() != "Context" || contextType.Obj().Pkg() == nil || contextType.Obj().Pkg().Path() != "context" {
-				return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "multiple parameters are only supported when the first is exactly context.Context")
-			}
-			requestParameter = signature.Params().At(1)
-		}
-		if _, ok := types.Unalias(requestParameter.Type()).(*types.Named); !ok {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "request must be a named struct DTO value, not a pointer or anonymous type")
-		}
-		requestUnderlying := types.Unalias(requestParameter.Type()).Underlying()
-		if _, ok := requestUnderlying.(*types.Struct); !ok {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "request must be a named struct DTO value")
-		}
-		if err := validatePayloadType(requestParameter.Type(), name+" request", make(map[types.Type]bool)); err != nil {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, err.Error())
-		}
-
-		results := signature.Results()
-		if results.Len() < 1 || results.Len() > 2 {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "expected one response value and an optional trailing error")
-		}
-		responseType := results.At(0).Type()
-		returnsError := results.Len() == 2
-		if returnsError && !types.Identical(types.Unalias(results.At(1).Type()), types.Unalias(types.Universe.Lookup("error").Type())) {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, "the second result must be exactly error")
-		}
-		if err := validatePayloadType(responseType, name+" response", make(map[types.Type]bool)); err != nil {
-			return BundleSpec{}, unsupportedSignature(options.ImportPath, name, signature, err.Error())
-		}
-		functionsToGenerate = append(functionsToGenerate, rawFunction{
-			name:         name,
-			signature:    signature,
-			requestType:  requestParameter.Type(),
-			responseType: responseType,
-			hasContext:   hasContext,
-			returnsError: returnsError,
-		})
+	functionsToGenerate, err := analyzeFunctions(pkg, options.ImportPath, functions)
+	if err != nil {
+		return BundleSpec{}, err
 	}
 
 	imports := newImportRegistry()
@@ -166,25 +80,169 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 	imports.add(kernelActionPath, "action")
 	imports.core[kernelActionPath] = true
 	imports.add("context", "context")
-	hasAnyErrorResult := false
-	for _, function := range functionsToGenerate {
-		if function.returnsError {
-			hasAnyErrorResult = true
-			break
-		}
-	}
-	if hasAnyErrorResult {
+	if hasAnyErrorResult(functionsToGenerate) {
 		imports.add("errors", "errors")
 		imports.add(kernelXErrPath, "xerr")
 	}
 	libraryAlias := imports.add(options.ImportPath, "genlib")
 
+	actions, err := buildActions(functionsToGenerate, options, pkg, manifestValue, imports, libraryAlias)
+	if err != nil {
+		return BundleSpec{}, err
+	}
+	return BundleSpec{
+		PackageName: "nexssflow",
+		ID:          options.Namespace,
+		Imports:     imports.specs(),
+		Actions:     actions,
+	}, nil
+}
+
+func loadPackage(ctx context.Context, options AnalyzeOptions) (*packages.Package, error) {
+	loaded, err := packages.Load(&packages.Config{
+		Context: ctx,
+		Dir:     options.Directory,
+		Mode:    packages.LoadAllSyntax,
+	}, options.ImportPath)
+	if err != nil {
+		return nil, fmt.Errorf("load package %q: %w", options.ImportPath, err)
+	}
+	if len(loaded) != 1 {
+		return nil, fmt.Errorf("load package %q: expected one package, found %d", options.ImportPath, len(loaded))
+	}
+	pkg := loaded[0]
+	if pkg.Types == nil {
+		return nil, fmt.Errorf("load package %q: type information is unavailable", options.ImportPath)
+	}
+	if len(pkg.Errors) > 0 {
+		diagnostics := make([]string, len(pkg.Errors))
+		for i, packageError := range pkg.Errors {
+			diagnostics[i] = packageError.Error()
+		}
+		sort.Strings(diagnostics)
+		return nil, fmt.Errorf("load package %q: %s", options.ImportPath, strings.Join(diagnostics, "; "))
+	}
+	if pkg.PkgPath != "" && !strings.HasPrefix(options.ImportPath, ".") && pkg.PkgPath != options.ImportPath {
+		return nil, fmt.Errorf("load package %q: resolved unexpected package %q", options.ImportPath, pkg.PkgPath)
+	}
+	return pkg, nil
+}
+
+func validateManifestAllowlist(manifestValue *manifest.Manifest, functions []string) error {
+	selected := make(map[string]struct{}, len(functions))
+	for _, name := range functions {
+		selected[name] = struct{}{}
+	}
+	for name := range manifestValue.Actions {
+		if _, ok := selected[name]; !ok {
+			return fmt.Errorf("manifest action %q is not in the explicit --func allowlist", name)
+		}
+	}
+	return nil
+}
+
+type funcShape struct {
+	hasContext   bool
+	requestType  types.Type
+	responseType types.Type
+	returnsError bool
+}
+
+func analyzeFunctions(pkg *packages.Package, importPath string, functions []string) ([]rawFunction, error) {
+	result := make([]rawFunction, 0, len(functions))
+	for _, name := range functions {
+		object := pkg.Types.Scope().Lookup(name)
+		function, ok := object.(*types.Func)
+		if !ok || function == nil {
+			return nil, fmt.Errorf("package %q: selected %q is not a package-level function", importPath, name)
+		}
+		if !function.Exported() {
+			return nil, fmt.Errorf("package %q: selected function %q is not exported", importPath, name)
+		}
+		signature, ok := function.Type().(*types.Signature)
+		if !ok {
+			return nil, fmt.Errorf("package %q function %q: unsupported signature %s", importPath, name, types.TypeString(function.Type(), nil))
+		}
+		shape, err := resolveFunctionShape(name, signature, importPath)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, rawFunction{
+			name:         name,
+			signature:    signature,
+			requestType:  shape.requestType,
+			responseType: shape.responseType,
+			hasContext:   shape.hasContext,
+			returnsError: shape.returnsError,
+		})
+	}
+	return result, nil
+}
+
+func resolveFunctionShape(name string, signature *types.Signature, importPath string) (funcShape, error) {
+	if signature.TypeParams() != nil && signature.TypeParams().Len() != 0 {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "generic functions are not supported")
+	}
+	if signature.Variadic() {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "variadic functions are not supported")
+	}
+	if signature.Params().Len() < 1 || signature.Params().Len() > 2 {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "expected one request parameter and an optional leading context.Context")
+	}
+	hasContext := signature.Params().Len() == 2
+	requestParameter := signature.Params().At(0)
+	if hasContext {
+		contextType, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Named)
+		if !ok || contextType.Obj().Name() != "Context" || contextType.Obj().Pkg() == nil || contextType.Obj().Pkg().Path() != "context" {
+			return funcShape{}, unsupportedSignature(importPath, name, signature, "multiple parameters are only supported when the first is exactly context.Context")
+		}
+		requestParameter = signature.Params().At(1)
+	}
+	if _, ok := types.Unalias(requestParameter.Type()).(*types.Named); !ok {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "request must be a named struct DTO value, not a pointer or anonymous type")
+	}
+	if _, ok := types.Unalias(requestParameter.Type()).Underlying().(*types.Struct); !ok {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "request must be a named struct DTO value")
+	}
+	if err := validatePayloadType(requestParameter.Type(), name+" request", make(map[types.Type]bool)); err != nil {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, err.Error())
+	}
+	results := signature.Results()
+	if results.Len() < 1 || results.Len() > 2 {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "expected one response value and an optional trailing error")
+	}
+	responseType := results.At(0).Type()
+	returnsError := results.Len() == 2
+	if returnsError && !types.Identical(types.Unalias(results.At(1).Type()), types.Unalias(types.Universe.Lookup("error").Type())) {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, "the second result must be exactly error")
+	}
+	if err := validatePayloadType(responseType, name+" response", make(map[types.Type]bool)); err != nil {
+		return funcShape{}, unsupportedSignature(importPath, name, signature, err.Error())
+	}
+	return funcShape{
+		hasContext:   hasContext,
+		requestType:  requestParameter.Type(),
+		responseType: responseType,
+		returnsError: returnsError,
+	}, nil
+}
+
+func hasAnyErrorResult(functions []rawFunction) bool {
+	for _, function := range functions {
+		if function.returnsError {
+			return true
+		}
+	}
+	return false
+}
+
+func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg *packages.Package, manifestValue *manifest.Manifest, imports *importRegistry, libraryAlias string) ([]ActionSpec, error) {
 	actions := make([]ActionSpec, 0, len(functionsToGenerate))
 	seenNames := make(map[string]string, len(functionsToGenerate))
 	for _, function := range functionsToGenerate {
 		verb, err := SnakeCase(function.name)
 		if err != nil {
-			return BundleSpec{}, fmt.Errorf("package %q function %q: %w", options.ImportPath, function.name, err)
+			return nil, fmt.Errorf("package %q function %q: %w", options.ImportPath, function.name, err)
 		}
 		name := CanonicalActionName(options.Namespace, verb)
 		actionManifest := manifestValue.Actions[function.name]
@@ -192,10 +250,10 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 			name = actionManifest.Name
 		}
 		if !IsCanonicalActionName(name, options.Namespace) {
-			return BundleSpec{}, fmt.Errorf("package %q function %q: action name %q is not canonical for namespace %q", options.ImportPath, function.name, name, options.Namespace)
+			return nil, fmt.Errorf("package %q function %q: action name %q is not canonical for namespace %q", options.ImportPath, function.name, name, options.Namespace)
 		}
 		if previous, exists := seenNames[name]; exists {
-			return BundleSpec{}, fmt.Errorf("package %q: functions %q and %q resolve to duplicate action name %q", options.ImportPath, previous, function.name, name)
+			return nil, fmt.Errorf("package %q: functions %q and %q resolve to duplicate action name %q", options.ImportPath, previous, function.name, name)
 		}
 		seenNames[name] = function.name
 
@@ -203,7 +261,7 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 		responseText := types.TypeString(function.responseType, imports.qualifier)
 		compiledRules, err := compileErrorRules(pkg, function.name, actionManifest.Errors, imports)
 		if err != nil {
-			return BundleSpec{}, err
+			return nil, err
 		}
 		actions = append(actions, ActionSpec{
 			FunctionName: function.name,
@@ -217,12 +275,7 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 			ErrorRules:   compiledRules,
 		})
 	}
-	return BundleSpec{
-		PackageName: "nexssflow",
-		ID:          options.Namespace,
-		Imports:     imports.specs(),
-		Actions:     actions,
-	}, nil
+	return actions, nil
 }
 
 type rawFunction struct {
@@ -246,11 +299,7 @@ func validatePayloadType(input types.Type, location string, seen map[types.Type]
 	seen[t] = true
 	switch value := t.(type) {
 	case *types.Basic:
-		info := value.Info()
-		if info&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
-			return fmt.Errorf("%s uses unsupported scalar type %s", location, types.TypeString(input, nil))
-		}
-		return nil
+		return validateBasicScalar(value, input, location)
 	case *types.Named:
 		if value.TypeParams() != nil && value.TypeParams().Len() != 0 || value.TypeArgs() != nil && value.TypeArgs().Len() != 0 {
 			return fmt.Errorf("%s uses unsupported generic type %s", location, types.TypeString(input, nil))
@@ -271,19 +320,7 @@ func validatePayloadType(input types.Type, location string, seen map[types.Type]
 		}
 		return validatePayloadType(value.Elem(), location+" map value", seen)
 	case *types.Struct:
-		for i := 0; i < value.NumFields(); i++ {
-			field := value.Field(i)
-			if !field.Exported() {
-				continue
-			}
-			if reflect.StructTag(value.Tag(i)).Get("json") == "-" {
-				continue
-			}
-			if err := validatePayloadType(field.Type(), location+" field "+field.Name(), seen); err != nil {
-				return err
-			}
-		}
-		return nil
+		return validateStructFields(value, location, seen)
 	case *types.Interface:
 		return fmt.Errorf("%s uses unsupported interface type %s", location, types.TypeString(input, nil))
 	case *types.Signature:
@@ -295,6 +332,30 @@ func validatePayloadType(input types.Type, location string, seen map[types.Type]
 	default:
 		return fmt.Errorf("%s uses unsupported type %s", location, types.TypeString(input, nil))
 	}
+}
+
+func validateBasicScalar(value *types.Basic, input types.Type, location string) error {
+	info := value.Info()
+	if info&(types.IsBoolean|types.IsInteger|types.IsFloat|types.IsString) == 0 {
+		return fmt.Errorf("%s uses unsupported scalar type %s", location, types.TypeString(input, nil))
+	}
+	return nil
+}
+
+func validateStructFields(value *types.Struct, location string, seen map[types.Type]bool) error {
+	for i := range value.NumFields() {
+		field := value.Field(i)
+		if !field.Exported() {
+			continue
+		}
+		if reflect.StructTag(value.Tag(i)).Get("json") == "-" {
+			continue
+		}
+		if err := validatePayloadType(field.Type(), location+" field "+field.Name(), seen); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func isStringType(input types.Type) bool {
@@ -310,7 +371,11 @@ func compileErrorRules(pkg *packages.Package, functionName string, input []manif
 	if len(input) == 0 {
 		return nil, nil
 	}
-	errorInterface := types.Unalias(types.Universe.Lookup("error").Type()).Underlying().(*types.Interface).Complete()
+	errorUnderlying, isInterface := types.Unalias(types.Universe.Lookup("error").Type()).Underlying().(*types.Interface)
+	if !isInterface {
+		return nil, errors.New("error type is not an interface type")
+	}
+	errorInterface := errorUnderlying.Complete()
 	seen := make(map[string]struct{}, len(input))
 	result := make([]ErrorRule, 0, len(input))
 	for index, rule := range input {
@@ -381,7 +446,7 @@ func resolveErrorValue(pkg *packages.Package, expression string) (types.Object, 
 	case *ast.SelectorExpr:
 		qualifier, ok := value.X.(*ast.Ident)
 		if !ok {
-			return nil, fmt.Errorf("only package-qualified exported symbols are supported")
+			return nil, errors.New("only package-qualified exported symbols are supported")
 		}
 		importedPackage, ok := packageImportForAlias(pkg, qualifier.Name)
 		if !ok {
@@ -393,7 +458,7 @@ func resolveErrorValue(pkg *packages.Package, expression string) (types.Object, 
 		}
 		return object, nil
 	default:
-		return nil, fmt.Errorf("only a package-level identifier or package-qualified symbol is supported")
+		return nil, errors.New("only a package-level identifier or package-qualified symbol is supported")
 	}
 }
 
@@ -444,7 +509,7 @@ func resolveErrorTargetType(pkg *packages.Package, expression string) (types.Typ
 			return types.Unalias(value.Type), nil
 		}
 	}
-	return nil, fmt.Errorf("type expression does not resolve in the loaded package")
+	return nil, errors.New("type expression does not resolve in the loaded package")
 }
 
 type importRegistry struct {
