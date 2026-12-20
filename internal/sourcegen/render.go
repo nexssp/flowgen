@@ -25,8 +25,12 @@ import (
 	"github.com/nexssp/kernel/action"
 {{range .Imports}}	{{.Alias}} {{.QuotedPath}}
 {{end}})
-
-const ID = {{.IDLiteral}}
+{{if .TypeDefs}}{{range .TypeDefs}}type {{.Name}} struct {
+{{range .Fields}}	{{.Name}} {{.Type}}
+{{end}}
+}
+{{end}}
+{{end}}const ID = {{.IDLiteral}}
 
 func init() {
 	compiler.Register(ID, Bundle)
@@ -55,8 +59,12 @@ import (
 	"github.com/nexssp/kernel/action"
 {{range .Imports}}	{{.Alias}} {{.QuotedPath}}
 {{end}})
-
-func {{.FunctionName}}() []action.AnyAction {
+{{if .TypeDefs}}{{range .TypeDefs}}type {{.Name}} struct {
+{{range .Fields}}	{{.Name}} {{.Type}}
+{{end}}
+}
+{{end}}
+{{end}}func {{.FunctionName}}() []action.AnyAction {
 	return []action.AnyAction{
 {{range .Actions}}		{{.Expression}},
 {{end}}	}
@@ -71,6 +79,16 @@ type templateImport struct {
 type templateAction struct {
 	Name       string
 	Expression string
+}
+
+type templateTypeDef struct {
+	Name   string
+	Fields []templateField
+}
+
+type templateField struct {
+	Name string
+	Type string
 }
 
 // RenderBundleSource returns formatted Go source for a validated whole bundle.
@@ -106,12 +124,22 @@ func renderSource(spec generator.BundleSpec, template, outputKind string) ([]byt
 	if err != nil {
 		return nil, err
 	}
+	typeDefs := make([]templateTypeDef, 0, len(spec.TypeDefs))
+	for _, td := range spec.TypeDefs {
+		fields := make([]templateField, len(td.Fields))
+		for i, field := range td.Fields {
+			fields[i] = templateField{Name: field.Name, Type: field.Type}
+		}
+		typeDefs = append(typeDefs, templateTypeDef{Name: td.Name, Fields: fields})
+	}
+	sort.Slice(typeDefs, func(i, j int) bool { return typeDefs[i].Name < typeDefs[j].Name })
 	data := map[string]any{
 		"PackageName":  spec.PackageName,
 		"IDLiteral":    strconv.Quote(spec.ID),
 		"FunctionName": actionsFragmentFunctionName(spec.ID),
 		"Imports":      imports,
 		"Actions":      actions,
+		"TypeDefs":     typeDefs,
 	}
 	rendered, err := flowtemplate.Render(template, data)
 	if err != nil {
@@ -197,17 +225,41 @@ func sortedActions(input []generator.ActionSpec, namespace string) ([]templateAc
 
 func buildActionExpression(item generator.ActionSpec) string {
 	var source strings.Builder
+	requestType := item.RequestType
+	if item.ZeroArg {
+		requestType = "struct{}"
+	}
 	contextName := "_"
 	if item.HasContext {
 		contextName = "ctx"
 	}
-	fmt.Fprintf(&source, "action.New[%s, %s](%s, func(%s context.Context, req %s) (%s, error) {\n", item.RequestType, item.ResponseType, strconv.Quote(item.Name), contextName, item.RequestType, item.ResponseType)
-	if item.ReturnsError {
-		if item.HasContext {
-			fmt.Fprintf(&source, "response, err := %s.%s(ctx, req)\n", item.LibraryAlias, item.FunctionName)
-		} else {
-			fmt.Fprintf(&source, "response, err := %s.%s(req)\n", item.LibraryAlias, item.FunctionName)
+	fmt.Fprintf(&source, "action.New[%s, %s](%s, func(%s context.Context, req %s) (%s, error) {\n",
+		requestType, item.ResponseType, strconv.Quote(item.Name), contextName, requestType, item.ResponseType)
+
+	args := libraryCallArgs(item)
+	if item.MultiReturn {
+		vars := make([]string, item.ResultCount)
+		for i := range item.ResultCount {
+			vars[i] = fmt.Sprintf("v%d", i)
 		}
+		joined := strings.Join(vars, ", ")
+		fields := make([]string, item.ResultCount)
+		for i := range item.ResultCount {
+			fields[i] = fmt.Sprintf("Value%d: v%d", i, i)
+		}
+		if item.ReturnsError {
+			fmt.Fprintf(&source, "%s, err := %s.%s(%s)\n", joined, item.LibraryAlias, item.FunctionName, args)
+			writeMultiErrorHandler(&source, item, item.ResponseType)
+			fmt.Fprintf(&source, "return %s{%s}, nil\n})", item.ResponseType, strings.Join(fields, ", "))
+		} else {
+			fmt.Fprintf(&source, "%s := %s.%s(%s)\n", joined, item.LibraryAlias, item.FunctionName, args)
+			fmt.Fprintf(&source, "return %s{%s}, nil\n})", item.ResponseType, strings.Join(fields, ", "))
+		}
+		return finishExpression(&source, item)
+	}
+
+	if item.ReturnsError {
+		fmt.Fprintf(&source, "response, err := %s.%s(%s)\n", item.LibraryAlias, item.FunctionName, args)
 		source.WriteString("if err != nil {\n")
 		source.WriteString("var existing *xerr.AppError\nif errors.As(err, &existing) && existing != nil { return response, existing }\n")
 		for index, rule := range item.ErrorRules {
@@ -220,15 +272,45 @@ func buildActionExpression(item generator.ActionSpec) string {
 		}
 		source.WriteString("return response, xerr.From(err)\n}\nreturn response, nil\n})")
 	} else {
-		if item.HasContext {
-			fmt.Fprintf(&source, "response := %s.%s(ctx, req)\n", item.LibraryAlias, item.FunctionName)
-		} else {
-			fmt.Fprintf(&source, "response := %s.%s(req)\n", item.LibraryAlias, item.FunctionName)
-		}
+		fmt.Fprintf(&source, "response := %s.%s(%s)\n", item.LibraryAlias, item.FunctionName, args)
 		source.WriteString("return response, nil\n})")
 	}
+	return finishExpression(&source, item)
+}
+
+func libraryCallArgs(item generator.ActionSpec) string {
+	if item.HasContext {
+		if item.ZeroArg {
+			return "ctx"
+		}
+		if item.TrailingContext {
+			return "req, ctx"
+		}
+		return "ctx, req"
+	}
+	if item.ZeroArg {
+		return ""
+	}
+	return "req"
+}
+
+func writeMultiErrorHandler(source *strings.Builder, item generator.ActionSpec, responseType string) {
+	source.WriteString("if err != nil {\n")
+	fmt.Fprintf(source, "var existing *xerr.AppError\nif errors.As(err, &existing) && existing != nil { return %s{}, existing }\n", responseType)
+	for index, rule := range item.ErrorRules {
+		switch rule.MatchKind {
+		case "is":
+			fmt.Fprintf(source, "if errors.Is(err, %s) { return %s{}, &xerr.AppError{Kind: %s, Message: %s, Cause: err} }\n", rule.Matcher, responseType, rule.KindConstant, rule.MessageLiteral)
+		case "as":
+			fmt.Fprintf(source, "var matched%d %s\nif errors.As(err, &matched%d) { return %s{}, &xerr.AppError{Kind: %s, Message: %s, Cause: err} }\n", index, rule.Matcher, index, responseType, rule.KindConstant, rule.MessageLiteral)
+		}
+	}
+	fmt.Fprintf(source, "return %s{}, xerr.From(err)\n}\n", responseType)
+}
+
+func finishExpression(source *strings.Builder, item generator.ActionSpec) string {
 	if item.Description != "" {
-		fmt.Fprintf(&source, ".Description(%s)", strconv.Quote(item.Description))
+		fmt.Fprintf(source, ".Description(%s)", strconv.Quote(item.Description))
 	}
 	source.WriteString(".Build()")
 	return source.String()

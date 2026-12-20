@@ -13,15 +13,29 @@ type ErrorRule struct {
 }
 
 type ActionSpec struct {
-	FunctionName string
-	LibraryAlias string
-	Name         string
-	Description  string
-	RequestType  string
-	ResponseType string
-	HasContext   bool
-	ReturnsError bool
-	ErrorRules   []ErrorRule
+	FunctionName    string
+	LibraryAlias    string
+	Name            string
+	Description     string
+	RequestType     string
+	ResponseType    string
+	HasContext      bool
+	TrailingContext bool
+	ReturnsError    bool
+	ZeroArg         bool
+	MultiReturn     bool
+	ResultCount     int
+	ErrorRules      []ErrorRule
+}
+
+type TypeDefField struct {
+	Name string
+	Type string
+}
+
+type TypeDef struct {
+	Name   string
+	Fields []TypeDefField
 }
 
 type BundleSpec struct {
@@ -29,4 +43,5 @@ type BundleSpec struct {
 	ID          string
 	Imports     []ImportSpec
 	Actions     []ActionSpec
+	TypeDefs    []TypeDef
 }

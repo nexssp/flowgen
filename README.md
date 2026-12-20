@@ -92,7 +92,19 @@ All seven examples are source-only NFlow folders, and each generated bundle proj
 
 ## Supported functions and payloads
 
-A selected function must be exported, package-level, non-generic, and non-variadic. It must have a named struct request value, optionally preceded by exactly `context.Context`, and return one response value, optionally followed by exactly `error`:
+A selected function must be exported and package-level. Generic and variadic functions are not supported. The remaining constraints are deliberately broad so that most ordinary Go functions work directly.
+
+**Parameters.** A function may take:
+- no request value (`func Now() T`),
+- one request value (`func Find(req Request) T`),
+- one request value plus a leading `context.Context` (`func Find(ctx context.Context, req Request) T`),
+- or one request value plus a trailing `context.Context` (`func Find(req Request, ctx context.Context) T`).
+
+More than one non-context parameter is not supported; for such APIs, wrap the inputs in a request DTO.
+
+**Request and response types.** The request (when present) and the response may be any JSON-serializable type: scalars (`string`, `int`, `bool`, …), named scalar types, arrays/slices, string-keyed maps, structs, or a pointer to one of these. A top-level pointer mirrors the library signature exactly; nested pointers inside a struct remain rejected.
+
+**Results.** A function must return at least one value, and its final result may be `error`. When a function returns exactly one non-error value, that value is the action's typed response directly:
 
 ```go
 func Find(Request) Response
@@ -101,7 +113,9 @@ func Find(context.Context, Request) Response
 func Find(context.Context, Request) (Response, error)
 ```
 
-Request and response payloads may use JSON-compatible scalar and named scalar values, arrays/slices, string-keyed maps, and structs recursively composed from those types. JSON-ignored fields (`json:"-"`) are not checked. Pointers, interfaces/`any`, functions, channels, unsafe pointers, generic types, streams, and lifecycle-managed handles/resources are rejected. Methods, zero or multiple request parameters, and other return shapes are intentionally out of scope; callers should define a request DTO.
+When a function returns several non-error values (`func Stat(path string) (int64, int64, error)`), nflowgen synthesizes a response struct with fields `Value0`, `Value1`, … (one per returned value) so the action still exposes a single typed response.
+
+Methods, generic functions, variadic functions, and payloads containing interface/`any`, functions, channels, unsafe pointers, or lifecycle-managed handles/resources remain unsupported.
 
 When a library function takes a context, the generated wrapper passes the exact action context through. It does not replace, derive, or clone the context.
 

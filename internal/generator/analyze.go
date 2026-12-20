@@ -86,7 +86,7 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 	}
 	libraryAlias := imports.add(options.ImportPath, "genlib")
 
-	actions, err := buildActions(functionsToGenerate, options, pkg, manifestValue, imports, libraryAlias)
+	actions, typeDefs, err := buildActions(functionsToGenerate, options, pkg, manifestValue, imports, libraryAlias)
 	if err != nil {
 		return BundleSpec{}, err
 	}
@@ -95,6 +95,7 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 		ID:          options.Namespace,
 		Imports:     imports.specs(),
 		Actions:     actions,
+		TypeDefs:    typeDefs,
 	}, nil
 }
 
@@ -142,10 +143,12 @@ func validateManifestAllowlist(manifestValue *manifest.Manifest, functions []str
 }
 
 type funcShape struct {
-	hasContext   bool
-	requestType  types.Type
-	responseType types.Type
-	returnsError bool
+	requestType     types.Type
+	responseType    types.Type
+	multiResponse   []types.Type
+	hasContext      bool
+	trailingContext bool
+	returnsError    bool
 }
 
 func analyzeFunctions(pkg *packages.Package, importPath string, functions []string) ([]rawFunction, error) {
@@ -168,63 +171,91 @@ func analyzeFunctions(pkg *packages.Package, importPath string, functions []stri
 			return nil, err
 		}
 		result = append(result, rawFunction{
-			name:         name,
-			signature:    signature,
-			requestType:  shape.requestType,
-			responseType: shape.responseType,
-			hasContext:   shape.hasContext,
-			returnsError: shape.returnsError,
+			name:            name,
+			signature:       signature,
+			requestType:     shape.requestType,
+			responseType:    shape.responseType,
+			multiResponse:   shape.multiResponse,
+			hasContext:      shape.hasContext,
+			trailingContext: shape.trailingContext,
+			returnsError:    shape.returnsError,
 		})
 	}
 	return result, nil
 }
 
+func parseRequestParams(signature *types.Signature) (requestType types.Type, hasContext, trailingContext bool, err error) {
+	params := signature.Params()
+	switch count := params.Len(); count {
+	case 0:
+		return nil, false, false, nil
+	case 1:
+		if isContextType(params.At(0).Type()) {
+			return nil, true, false, nil
+		}
+		return params.At(0).Type(), false, false, nil
+	case 2:
+		first := params.At(0).Type()
+		second := params.At(1).Type()
+		switch {
+		case isContextType(first) && !isContextType(second):
+			return second, true, false, nil
+		case !isContextType(first) && isContextType(second):
+			return first, true, true, nil
+		default:
+			return nil, false, false, errors.New("multiple parameters are only supported when exactly one is context.Context")
+		}
+	default:
+		return nil, false, false, errors.New("expected at most one request parameter and one context.Context")
+	}
+}
+
 func resolveFunctionShape(name string, signature *types.Signature, importPath string) (funcShape, error) {
+	shape := funcShape{}
 	if signature.TypeParams() != nil && signature.TypeParams().Len() != 0 {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "generic functions are not supported")
+		return shape, unsupportedSignature(importPath, name, signature, "generic functions are not supported")
 	}
 	if signature.Variadic() {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "variadic functions are not supported")
+		return shape, unsupportedSignature(importPath, name, signature, "variadic functions are not supported")
 	}
-	if signature.Params().Len() < 1 || signature.Params().Len() > 2 {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "expected one request parameter and an optional leading context.Context")
+	var paramErr error
+	shape.requestType, shape.hasContext, shape.trailingContext, paramErr = parseRequestParams(signature)
+	if paramErr != nil {
+		return shape, unsupportedSignature(importPath, name, signature, paramErr.Error())
 	}
-	hasContext := signature.Params().Len() == 2
-	requestParameter := signature.Params().At(0)
-	if hasContext {
-		contextType, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Named)
-		if !ok || contextType.Obj().Name() != "Context" || contextType.Obj().Pkg() == nil || contextType.Obj().Pkg().Path() != "context" {
-			return funcShape{}, unsupportedSignature(importPath, name, signature, "multiple parameters are only supported when the first is exactly context.Context")
+	if shape.requestType != nil {
+		if err := validateRootPayload(shape.requestType, name+" request"); err != nil {
+			return shape, unsupportedSignature(importPath, name, signature, err.Error())
 		}
-		requestParameter = signature.Params().At(1)
 	}
-	if _, ok := types.Unalias(requestParameter.Type()).(*types.Named); !ok {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "request must be a named struct DTO value, not a pointer or anonymous type")
-	}
-	if _, ok := types.Unalias(requestParameter.Type()).Underlying().(*types.Struct); !ok {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "request must be a named struct DTO value")
-	}
-	if err := validatePayloadType(requestParameter.Type(), name+" request", make(map[types.Type]bool)); err != nil {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, err.Error())
-	}
+
 	results := signature.Results()
-	if results.Len() < 1 || results.Len() > 2 {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "expected one response value and an optional trailing error")
+	if results.Len() < 1 {
+		return shape, unsupportedSignature(importPath, name, signature, "expected at least one response value")
 	}
-	responseType := results.At(0).Type()
-	returnsError := results.Len() == 2
-	if returnsError && !types.Identical(types.Unalias(results.At(1).Type()), types.Unalias(types.Universe.Lookup("error").Type())) {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, "the second result must be exactly error")
+	errorType := universeErrorType()
+	shape.returnsError = types.Identical(types.Unalias(results.At(results.Len()-1).Type()), errorType)
+	nonErrorCount := results.Len()
+	if shape.returnsError {
+		nonErrorCount--
 	}
-	if err := validatePayloadType(responseType, name+" response", make(map[types.Type]bool)); err != nil {
-		return funcShape{}, unsupportedSignature(importPath, name, signature, err.Error())
+	if nonErrorCount == 0 {
+		return shape, unsupportedSignature(importPath, name, signature, "expected at least one response value besides error")
 	}
-	return funcShape{
-		hasContext:   hasContext,
-		requestType:  requestParameter.Type(),
-		responseType: responseType,
-		returnsError: returnsError,
-	}, nil
+	for i := range nonErrorCount {
+		if err := validateRootPayload(results.At(i).Type(), fmt.Sprintf("%s response %d", name, i+1)); err != nil {
+			return shape, unsupportedSignature(importPath, name, signature, err.Error())
+		}
+	}
+	if nonErrorCount == 1 {
+		shape.responseType = results.At(0).Type()
+	} else {
+		shape.multiResponse = make([]types.Type, nonErrorCount)
+		for i := range nonErrorCount {
+			shape.multiResponse[i] = results.At(i).Type()
+		}
+	}
+	return shape, nil
 }
 
 func hasAnyErrorResult(functions []rawFunction) bool {
@@ -236,13 +267,14 @@ func hasAnyErrorResult(functions []rawFunction) bool {
 	return false
 }
 
-func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg *packages.Package, manifestValue *manifest.Manifest, imports *importRegistry, libraryAlias string) ([]ActionSpec, error) {
+func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg *packages.Package, manifestValue *manifest.Manifest, imports *importRegistry, libraryAlias string) ([]ActionSpec, []TypeDef, error) {
 	actions := make([]ActionSpec, 0, len(functionsToGenerate))
+	typeDefs := make([]TypeDef, 0)
 	seenNames := make(map[string]string, len(functionsToGenerate))
 	for _, function := range functionsToGenerate {
 		verb, err := SnakeCase(function.name)
 		if err != nil {
-			return nil, fmt.Errorf("package %q function %q: %w", options.ImportPath, function.name, err)
+			return nil, nil, fmt.Errorf("package %q function %q: %w", options.ImportPath, function.name, err)
 		}
 		name := CanonicalActionName(options.Namespace, verb)
 		actionManifest := manifestValue.Actions[function.name]
@@ -250,41 +282,69 @@ func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg
 			name = actionManifest.Name
 		}
 		if !IsCanonicalActionName(name, options.Namespace) {
-			return nil, fmt.Errorf("package %q function %q: action name %q is not canonical for namespace %q", options.ImportPath, function.name, name, options.Namespace)
+			return nil, nil, fmt.Errorf("package %q function %q: action name %q is not canonical for namespace %q", options.ImportPath, function.name, name, options.Namespace)
 		}
 		if previous, exists := seenNames[name]; exists {
-			return nil, fmt.Errorf("package %q: functions %q and %q resolve to duplicate action name %q", options.ImportPath, previous, function.name, name)
+			return nil, nil, fmt.Errorf("package %q: functions %q and %q resolve to duplicate action name %q", options.ImportPath, previous, function.name, name)
 		}
 		seenNames[name] = function.name
 
-		requestText := types.TypeString(function.requestType, imports.qualifier)
-		responseText := types.TypeString(function.responseType, imports.qualifier)
+		requestText := "struct{}"
+		if function.requestType != nil {
+			requestText = types.TypeString(function.requestType, imports.qualifier)
+		}
+		var responseText string
+		multiReturn := false
+		resultCount := 0
+		if function.multiResponse != nil {
+			multiReturn = true
+			resultCount = len(function.multiResponse)
+			responseText = synthesizedResponseName(name)
+			fields := make([]TypeDefField, resultCount)
+			for i, resultType := range function.multiResponse {
+				fields[i] = TypeDefField{Name: fmt.Sprintf("Value%d", i), Type: types.TypeString(resultType, imports.qualifier)}
+			}
+			typeDefs = append(typeDefs, TypeDef{Name: responseText, Fields: fields})
+		} else {
+			responseText = types.TypeString(function.responseType, imports.qualifier)
+		}
+
 		compiledRules, err := compileErrorRules(pkg, function.name, actionManifest.Errors, imports)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		actions = append(actions, ActionSpec{
-			FunctionName: function.name,
-			LibraryAlias: libraryAlias,
-			Name:         name,
-			Description:  actionManifest.Description,
-			RequestType:  requestText,
-			ResponseType: responseText,
-			HasContext:   function.hasContext,
-			ReturnsError: function.returnsError,
-			ErrorRules:   compiledRules,
+			FunctionName:    function.name,
+			LibraryAlias:    libraryAlias,
+			Name:            name,
+			Description:     actionManifest.Description,
+			RequestType:     requestText,
+			ResponseType:    responseText,
+			HasContext:      function.hasContext,
+			TrailingContext: function.trailingContext,
+			ReturnsError:    function.returnsError,
+			ZeroArg:         function.requestType == nil,
+			MultiReturn:     multiReturn,
+			ResultCount:     resultCount,
+			ErrorRules:      compiledRules,
 		})
 	}
-	return actions, nil
+	return actions, typeDefs, nil
+}
+
+func synthesizedResponseName(actionName string) string {
+	return strings.ReplaceAll(actionName, ".", "_") + "Result"
 }
 
 type rawFunction struct {
-	name         string
-	signature    *types.Signature
-	requestType  types.Type
-	responseType types.Type
-	hasContext   bool
-	returnsError bool
+	name            string
+	signature       *types.Signature
+	requestType     types.Type
+	responseType    types.Type
+	multiResponse   []types.Type
+	hasContext      bool
+	trailingContext bool
+	returnsError    bool
 }
 
 func unsupportedSignature(packagePath, name string, signature *types.Signature, reason string) error {
@@ -356,6 +416,23 @@ func validateStructFields(value *types.Struct, location string, seen map[types.T
 		}
 	}
 	return nil
+}
+
+func universeErrorType() types.Type {
+	return types.Unalias(types.Universe.Lookup("error").Type())
+}
+
+func isContextType(input types.Type) bool {
+	named, ok := types.Unalias(input).(*types.Named)
+	return ok && named.Obj().Name() == "Context" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "context"
+}
+
+func validateRootPayload(input types.Type, location string) error {
+	t := types.Unalias(input)
+	if pointer, ok := t.(*types.Pointer); ok {
+		return validatePayloadType(pointer.Elem(), location, make(map[types.Type]bool))
+	}
+	return validatePayloadType(t, location, make(map[types.Type]bool))
 }
 
 func isStringType(input types.Type) bool {

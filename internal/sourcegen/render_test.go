@@ -127,3 +127,44 @@ func TestRenderBundleSourceRejectsInvalidInput(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderBundleSourceEmitsSynthesizedResponseTypes(t *testing.T) {
+	spec := generator.BundleSpec{
+		PackageName: "nexssflow",
+		ID:          "stats",
+		Imports:     []generator.ImportSpec{{Alias: "genlib", Path: "example.com/library"}},
+		Actions: []generator.ActionSpec{{
+			FunctionName: "Stats", LibraryAlias: "genlib", Name: "stats.stats",
+			RequestType: "genlib.Request", ResponseType: "stats_statsResult",
+			MultiReturn: true, ResultCount: 2, ReturnsError: true,
+		}},
+		TypeDefs: []generator.TypeDef{{
+			Name: "stats_statsResult",
+			Fields: []generator.TypeDefField{
+				{Name: "Value0", Type: "int"},
+				{Name: "Value1", Type: "int"},
+			},
+		}},
+	}
+	first, err := RenderBundleSource(spec)
+	if err != nil {
+		t.Fatalf("RenderBundleSource() error = %v", err)
+	}
+	second, err := RenderBundleSource(spec)
+	if err != nil {
+		t.Fatalf("RenderBundleSource() second call error = %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("RenderBundleSource() output changed between identical calls")
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "generated.go", first, parser.AllErrors); err != nil {
+		t.Fatalf("generated source does not parse: %v", err)
+	}
+	source := string(first)
+	if !strings.Contains(source, "type stats_statsResult struct") || !strings.Contains(source, "Value0 int") || !strings.Contains(source, "Value1 int") {
+		t.Fatalf("synthesized response type missing:\n%s", source)
+	}
+	if !strings.Contains(source, "action.New[genlib.Request, stats_statsResult]") {
+		t.Fatalf("multi-return expression missing:\n%s", source)
+	}
+}

@@ -76,3 +76,28 @@ func ImportedFailure(request Request) (Response, error) {
 	}
 	return Response{}, &catalog.DependencyError{Code: request.ID}
 }
+
+func Greet(name string) string { return "hi " + name }
+
+func Version() string { return "dev" }
+
+func CurrentVersion() (string, error) { return "v0.1.0", nil }
+
+func SplitScore(s string) (text string, length int) { return s, len(s) }
+
+func Stats(s string) (characters, spaces int, err error) { return len(s), 0, nil }
+
+func FixName(p *Request) *Response {
+	if p == nil {
+		return nil
+	}
+	return &Response{Name: p.ID}
+}
+
+//nolint:revive // intentionally places context.Context last to exercise trailing-context support.
+func TrailingEcho(request Request, ctx context.Context) Response {
+	if scope, ok := ScopeKey.From(ctx); ok {
+		return Response{Name: request.ID + "/" + scope}
+	}
+	return Response{Name: request.ID}
+}

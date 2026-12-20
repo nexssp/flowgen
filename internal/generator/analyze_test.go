@@ -100,13 +100,9 @@ func TestAnalyzeRejectsUnsupportedSignaturesAndPayloads(t *testing.T) {
 		function string
 		want     string
 	}{
-		{function: "BadZero", want: "expected one request parameter"},
 		{function: "BadMultiple", want: "multiple parameters are only supported"},
-		{function: "BadRequestPointer", want: "named struct DTO value"},
-		{function: "BadResponsePointer", want: "unsupported pointer type"},
 		{function: "BadVariadic", want: "variadic functions are not supported"},
 		{function: "BadGeneric", want: "generic functions are not supported"},
-		{function: "BadResult", want: "second result must be exactly error"},
 		{function: "BadPayload", want: "unsupported pointer type"},
 	}
 	for _, test := range tests {
@@ -119,6 +115,70 @@ func TestAnalyzeRejectsUnsupportedSignaturesAndPayloads(t *testing.T) {
 			})
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("Analyze() error = %v, want containing %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestAnalyzeSupportsExtendedSignatures(t *testing.T) {
+	root := moduleRoot(t)
+	tests := []struct {
+		name             string
+		function         string
+		wantZeroArg      bool
+		wantMultiReturn  bool
+		wantHasContext   bool
+		wantTrailingCtx  bool
+		wantReturnsError bool
+		wantTypeDefs     int
+	}{
+		{name: "scalar request/response", function: "Greet"},
+		{name: "zero-argument", function: "Version", wantZeroArg: true},
+		{name: "zero-argument with error", function: "CurrentVersion", wantZeroArg: true, wantReturnsError: true},
+		{name: "multiple return values", function: "SplitScore", wantMultiReturn: true, wantTypeDefs: 1},
+		{name: "multiple return values with error", function: "Stats", wantMultiReturn: true, wantReturnsError: true, wantTypeDefs: 1},
+		{name: "pointer request/response", function: "FixName"},
+		{name: "trailing context", function: "TrailingEcho", wantHasContext: true, wantTrailingCtx: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := Analyze(context.Background(), AnalyzeOptions{
+				ImportPath: fixtureImportPath,
+				Namespace:  "ext",
+				Functions:  []string{test.function},
+				Directory:  root,
+			})
+			if err != nil {
+				t.Fatalf("Analyze(%s) error = %v", test.function, err)
+			}
+			if len(got.Actions) != 1 {
+				t.Fatalf("Analyze(%s) actions = %d, want 1", test.function, len(got.Actions))
+			}
+			action := got.Actions[0]
+			if action.ZeroArg != test.wantZeroArg {
+				t.Fatalf("Analyze(%s) ZeroArg = %v, want %v", test.function, action.ZeroArg, test.wantZeroArg)
+			}
+			if action.MultiReturn != test.wantMultiReturn {
+				t.Fatalf("Analyze(%s) MultiReturn = %v, want %v", test.function, action.MultiReturn, test.wantMultiReturn)
+			}
+			if action.HasContext != test.wantHasContext {
+				t.Fatalf("Analyze(%s) HasContext = %v, want %v", test.function, action.HasContext, test.wantHasContext)
+			}
+			if action.TrailingContext != test.wantTrailingCtx {
+				t.Fatalf("Analyze(%s) TrailingContext = %v, want %v", test.function, action.TrailingContext, test.wantTrailingCtx)
+			}
+			if action.ReturnsError != test.wantReturnsError {
+				t.Fatalf("Analyze(%s) ReturnsError = %v, want %v", test.function, action.ReturnsError, test.wantReturnsError)
+			}
+			if len(got.TypeDefs) != test.wantTypeDefs {
+				t.Fatalf("Analyze(%s) TypeDefs = %d, want %d", test.function, len(got.TypeDefs), test.wantTypeDefs)
+			}
+			if test.wantMultiReturn {
+				for _, td := range got.TypeDefs {
+					if len(td.Fields) != action.ResultCount {
+						t.Fatalf("Analyze(%s) type %s has %d fields, want %d", test.function, td.Name, len(td.Fields), action.ResultCount)
+					}
+				}
 			}
 		})
 	}
