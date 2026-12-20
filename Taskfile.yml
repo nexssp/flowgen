@@ -50,6 +50,9 @@ tasks:
       - go run ./cmd/nflowgen generate --manifest examples/xxhash/nflowgen.yaml
       - go run ./cmd/nflowgen generate --manifest examples/textkit/nflowgen.yaml
       - go run ./cmd/nflowgen generate --manifest examples/money/nflowgen.yaml
+      - go run ./cmd/nflowgen generate --manifest examples/semver/nflowgen.yaml
+      - go run ./cmd/nflowgen generate --manifest examples/ids/nflowgen.yaml
+      - go run ./cmd/nflowgen generate --manifest examples/profile/nflowgen.yaml
 
   example:nflow:
     desc: Run all @require-based integrations
@@ -63,6 +66,9 @@ tasks:
       - '{{.NFLOW}} run examples/textkit/normalize.nflow --json'
       - '{{.NFLOW}} run examples/textkit/analyze.nflow --json'
       - '{{.NFLOW}} run examples/money/order_report.nflow --json'
+      - '{{.NFLOW}} run examples/semver/main.nflow --json'
+      - '{{.NFLOW}} run examples/ids/main.nflow --json'
+      - '{{.NFLOW}} run examples/profile/main.nflow --json'
 
   fmt:       { desc: "golangci-lint fmt", cmds: ['golangci-lint fmt'] }
   lint:      { desc: "golangci-lint run [./...]", cmds: ['golangci-lint run {{.CLI_ARGS | default "./..."}}'] }

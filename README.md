@@ -61,6 +61,9 @@ All eight integrations have plain `.nflow` examples, manifests, and generated st
 | `examples/xxhash` | `generated/xxhash_repo` | `HashText` | `examples/xxhash/nflowgen.yaml` | `generated/xxhash_repo/nexssflow/genlib_generated.go` |
 | `examples/textkit` | `generated/textkit` | `Normalize`, `CountWords` | `examples/textkit/nflowgen.yaml` | `generated/textkit/nexssflow/genlib_generated.go` |
 | `examples/money` | `generated/money` | `BuildOrderReport` | `examples/money/nflowgen.yaml` | `generated/money/nexssflow/genlib_generated.go` |
+| `examples/semver` | `generated/semver` | `Split`, `Bump` | `examples/semver/nflowgen.yaml` | `generated/semver/nexssflow/genlib_generated.go` |
+| `examples/ids` | `generated/ids` | `NewToken`, `Hash`, `Fingerprint` | `examples/ids/nflowgen.yaml` | `generated/ids/nexssflow/genlib_generated.go` |
+| `examples/profile` | `generated/profile` | `Normalize`, `Lookup` | `examples/profile/nflowgen.yaml` | `generated/profile/nexssflow/genlib_generated.go` |
 
 For example, the I/O integration contains:
 

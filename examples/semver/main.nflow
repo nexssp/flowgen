@@ -1,0 +1,29 @@
+@require ../../generated/semver
+
+@schema version_request {
+  version string
+}
+
+@schema split_response {
+  Value0 int
+  Value1 int
+  Value2 int
+}
+
+@schema bump_response {
+  version string
+}
+
+@pipeline split(request: !version_request): !split_response
+  semver.split(version: request.version)
+@end
+
+@pipeline bump(request: !version_request): !bump_response
+  semver.bump(version: request.version)
+@end
+
+pipeline.split(version: "1.4.2")
+@assert result.Value0 == 1 && result.Value1 == 4 && result.Value2 == 2
+
+pipeline.bump(version: "1.4.2")
+@assert result.version == "1.4.3"

@@ -1,0 +1,12 @@
+dir: ../../generated/profile
+actions:
+  Normalize:
+    name: profile.normalize
+    description: Trim whitespace and lowercase a profile's email
+  Lookup:
+    name: profile.lookup
+    description: Look up a profile by verified email
+    errors:
+      - is: ErrNotFound
+        kind: NotFound
+        message: Profile not found

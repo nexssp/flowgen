@@ -1,6 +1,6 @@
 NFLOW ?= nflow
 
-.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money example-nflow example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money
+.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile example-nflow example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
 
 fmt:
 	gofmt -w $$(find . -name '*.go' -not -path './vendor/*')
@@ -8,7 +8,7 @@ fmt:
 test:
 	go test ./...
 
-generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money
+generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile
 
 generate-example-catalog:
 	go run ./cmd/nflowgen generate --manifest examples/catalog/nflowgen.yaml
@@ -34,7 +34,7 @@ generate-example-textkit:
 generate-example-money:
 	go run ./cmd/nflowgen generate --manifest examples/money/nflowgen.yaml
 
-example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money
+example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
 
 example-catalog: generate-example-catalog
 	$(NFLOW) run examples/catalog/main.nflow --json
@@ -60,6 +60,24 @@ example-textkit: generate-example-textkit
 
 example-money: generate-example-money
 	$(NFLOW) run examples/money/order_report.nflow --json
+
+generate-example-semver:
+	go run ./cmd/nflowgen generate --manifest examples/semver/nflowgen.yaml
+
+generate-example-ids:
+	go run ./cmd/nflowgen generate --manifest examples/ids/nflowgen.yaml
+
+generate-example-profile:
+	go run ./cmd/nflowgen generate --manifest examples/profile/nflowgen.yaml
+
+example-semver: generate-example-semver
+	$(NFLOW) run examples/semver/main.nflow --json
+
+example-ids: generate-example-ids
+	$(NFLOW) run examples/ids/main.nflow --json
+
+example-profile: generate-example-profile
+	$(NFLOW) run examples/profile/main.nflow --json
 
 build:
 	go build -o nflowgen ./cmd/nflowgen

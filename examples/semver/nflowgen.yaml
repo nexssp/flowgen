@@ -1,0 +1,16 @@
+dir: ../../generated/semver
+actions:
+  Split:
+    name: semver.split
+    description: Split a semantic version into major, minor, and patch
+    errors:
+      - is: ErrInvalid
+        kind: Validation
+        message: Invalid semantic version
+  Bump:
+    name: semver.bump
+    description: Increment the patch component of a semantic version
+    errors:
+      - is: ErrInvalid
+        kind: Validation
+        message: Invalid semantic version

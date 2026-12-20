@@ -1,0 +1,11 @@
+dir: ../../generated/ids
+actions:
+  NewToken:
+    name: ids.new_token
+    description: Generate a cryptographically random URL-safe token
+  Hash:
+    name: ids.hash
+    description: Return the hex SHA-256 digest of a string
+  Fingerprint:
+    name: ids.fingerprint
+    description: Return a hex digest of an ordered list of parts

@@ -1,0 +1,31 @@
+@require ../../generated/profile
+
+@schema profile_request {
+  id string
+  name string
+  email string
+}
+
+@schema profile_response {
+  id string
+  name string
+  email string
+}
+
+@schema lookup_request {
+  email string
+}
+
+@pipeline normalize(request: !profile_request): !profile_response
+  profile.normalize(id: request.id, name: request.name, email: request.email)
+@end
+
+@pipeline lookup(request: !lookup_request): !profile_response
+  profile.lookup(email: request.email)
+@end
+
+pipeline.normalize(id: "p-9", name: "  Ada  ", email: " ADA@LOVELACE.DEV ")
+@assert result.email == "ada@lovelace.dev" && result.name == "Ada"
+
+pipeline.lookup(email: "ada@lovelace.dev")
+@assert result.name == "Ada Lovelace"

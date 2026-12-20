@@ -1,0 +1,42 @@
+@require ../../generated/ids
+
+@schema token_response {
+  token string
+}
+
+@schema hash_request {
+  value string
+}
+
+@schema hash_response {
+  digest string
+}
+
+@schema parts_request {
+  parts []string
+}
+
+@schema parts_response {
+  digest string
+}
+
+@pipeline new_token(): !token_response
+  ids.new_token()
+@end
+
+@pipeline hash(request: !hash_request): !hash_response
+  ids.hash(value: request.value)
+@end
+
+@pipeline fingerprint(request: !parts_request): !parts_response
+  ids.fingerprint(parts: request.parts)
+@end
+
+pipeline.new_token()
+@assert result.token != ""
+
+pipeline.hash(value: "hello")
+@assert result.digest == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+
+pipeline.fingerprint(parts: ["a", "b"])
+@assert result.digest != ""
