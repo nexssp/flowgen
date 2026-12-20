@@ -19,7 +19,7 @@ type ParseFlagsResponse struct {
 
 // ParseFlags uses an isolated FlagSet instead of mutating process-global flags.
 func ParseFlags(request ParseFlagsRequest) (ParseFlagsResponse, error) {
-	flags := flag.NewFlagSet("nflow-genlib-example", flag.ContinueOnError)
+	flags := flag.NewFlagSet("nflowgen-example", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	name := flags.String("name", "guest", "name to greet")
 	limit := flags.Int("limit", 1, "example limit")

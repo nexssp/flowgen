@@ -25,7 +25,7 @@ func TestVersion(t *testing.T) {
 	if err := Run(context.Background(), []string{"version"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run(version) error = %v", err)
 	}
-	if !strings.Contains(stdout.String(), "nflow-genlib "+version) {
+	if !strings.Contains(stdout.String(), "nflowgen "+version) {
 		t.Fatalf("version output = %q", stdout.String())
 	}
 }
@@ -36,7 +36,7 @@ func TestManifestActionsSelectFunctionsWhenFuncFlagsOmitted(t *testing.T) {
 		t.Fatal("runtime.Caller failed")
 	}
 	root := filepath.Clean(filepath.Join(filepath.Dir(sourceFile), "..", ".."))
-	manifestPath := filepath.Join(t.TempDir(), "nflow-genlib.yaml")
+	manifestPath := filepath.Join(t.TempDir(), "nflowgen.yaml")
 	if err := os.WriteFile(manifestPath, []byte("package: invalid/package\nnamespace: ignored\ndir: /does-not-exist\nout: /does-not-exist/generated.go\nactions:\n  FindUser:\n    name: fixture.find_user\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestManifestSuppliesGenerationDefaults(t *testing.T) {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	manifestPath := filepath.Join(definitionDir, "nflow-genlib.yaml")
+	manifestPath := filepath.Join(definitionDir, "nflowgen.yaml")
 	outputPath := filepath.Join(outputDir, "genlib_generated.go")
 	relativeRoot, err := filepath.Rel(definitionDir, root)
 	if err != nil {

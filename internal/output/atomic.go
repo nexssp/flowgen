@@ -15,7 +15,7 @@ func WriteAtomic(path string, data []byte) error {
 		return fmt.Errorf("resolve output path: %w", err)
 	}
 	directory := filepath.Dir(absolutePath)
-	file, err := os.CreateTemp(directory, ".nflow-genlib-*.tmp")
+	file, err := os.CreateTemp(directory, ".nflowgen-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temporary output beside %q: %w", path, err)
 	}

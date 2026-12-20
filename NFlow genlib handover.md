@@ -6,9 +6,9 @@ Snapshot: 21 November 2026
 
 ## Purpose and current state
 
-`nflow-genlib` is a standalone Go generator intended to make Go packages usable from NFlow with as little repeated hand-wiring as practical. It inspects Go package types at generation time and emits ordinary, statically typed Flow bundles.
+`nflowgen` is a standalone Go generator intended to make Go packages usable from NFlow with as little repeated hand-wiring as practical. It inspects Go package types at generation time and emits ordinary, statically typed Flow bundles.
 
-The current deliverable is a ZIP-only project. The user explicitly asked for complete ZIPs rather than source patches; no GitHub repository was created or published. The latest archive is [nflow-genlib Flow 0.94.0 2026-11-20-20-19.zip](</workspace/nflow-genlib Flow 0.94.0 2026-11-20-20-19.zip>). Its archive integrity was checked. The latest extracted working copy used for this handover is `/workspace/nflow-genlib-flow094-refresh/nflow-genlib`.
+The current deliverable is a ZIP-only project. The user explicitly asked for complete ZIPs rather than source patches; no GitHub repository was created or published. The latest archive is [nflowgen Flow 0.94.0 2026-11-20-20-19.zip](</workspace/nflowgen Flow 0.94.0 2026-11-20-20-19.zip>). Its archive integrity was checked. The latest extracted working copy used for this handover is `/workspace/nflowgen-flow094-refresh/nflowgen`.
 
 ## Settled design decisions
 
@@ -46,7 +46,7 @@ Each integration has one authored NFlow example and one canonical YAML manifest.
 - `examples/xxhash` → `generated/xxhash_repo`; action `HashText`, using `cespare/xxhash/v2`.
 - `examples/catalog` remains the original basic catalog example with its own small host; it is separate from the five `@require` integrations.
 
-For I/O, the generated bundle imports the ordinary Go `io` package. It exposes value-backed operations; raw `io.Reader` / `io.Writer` handles do not cross the NFlow boundary. Each `examples/<name>` folder contains its `.nflow` source and `nflow-genlib.yaml`; each generated module contains its wrapper library, its own `go.mod`, and `nexssflow/genlib_generated.go`. YAML is not copied into generated modules.
+For I/O, the generated bundle imports the ordinary Go `io` package. It exposes value-backed operations; raw `io.Reader` / `io.Writer` handles do not cross the NFlow boundary. Each `examples/<name>` folder contains its `.nflow` source and `nflowgen.yaml`; each generated module contains its wrapper library, its own `go.mod`, and `nexssflow/genlib_generated.go`. YAML is not copied into generated modules.
 
 The generator command writes the selected generated Go file (default `nexssflow/genlib_generated.go`) into the consumer module; generation does not rewrite the library, Flow, Kernel, or module files. Generated bundle modules have `example.com/...` placeholders for their module paths. Before publication, choose real module paths, update the paths, and regenerate; local `@require` paths can then be switched to the published module references. The eventual per-module repository destinations are not yet decided.
 
@@ -54,7 +54,7 @@ The generator command writes the selected generated Go file (default `nexssflow/
 
 Every manifest is the single source of truth (SSOT) for the action allowlist and metadata, plus any non-default generation settings it needs. Make must not duplicate package, namespace, output, or action settings, and must not copy manifests. Ordinary Make targets pass only the manifest path; the CLI’s other flags remain optional overrides for genuine exceptions. Defaults handle package/namespace/output inference. A manifest entry may define the action name, description, and safe error mappings.
 
-The latest Makefile provides separate targets such as `generate-example-io` and `example-io`, plus `generate-examples` and `example-nflow`. The generated bundle file is checked in for each of the five independent integration modules. `.gitignore` ignores the built `nflow-genlib` executable, temporary `*.tmp` files, and only the on-demand generated catalog bundle; authored `.nflow` examples are tracked.
+The latest Makefile provides separate targets such as `generate-example-io` and `example-io`, plus `generate-examples` and `example-nflow`. The generated bundle file is checked in for each of the five independent integration modules. `.gitignore` ignores the built `nflowgen` executable, temporary `*.tmp` files, and only the on-demand generated catalog bundle; authored `.nflow` examples are tracked.
 
 ## NFlow style decisions for the examples
 

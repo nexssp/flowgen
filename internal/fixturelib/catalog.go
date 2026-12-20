@@ -29,7 +29,7 @@ func (err *ValidationError) Error() string {
 
 var ErrUserNotFound = errors.New("user not found")
 
-var ScopeKey = xctx.NewKey[string]("nflow-genlib-fixture-scope")
+var ScopeKey = xctx.NewKey[string]("nflowgen-fixture-scope")
 
 func Echo(request Request) Response {
 	return Response{Name: request.ID}

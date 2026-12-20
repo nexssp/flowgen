@@ -1,6 +1,6 @@
 # FlowGen
 
-FlowGen is a small, standalone Go generator, invoked as `nflow-genlib`, that turns an explicit allowlist of package-level Go functions into a statically typed NFlow/Flow bundle. It inspects packages with `go/packages` and `go/types` at generation time, then emits ordinary Go calls wrapped with Kernel's typed `action.New[Req, Res]` API. Generated action execution uses no reflection, dynamic dispatch, or request-copy adapter.
+FlowGen is a small, standalone Go generator, invoked as `nflowgen`, that turns an explicit allowlist of package-level Go functions into a statically typed NFlow/Flow bundle. It inspects packages with `go/packages` and `go/types` at generation time, then emits ordinary Go calls wrapped with Kernel's typed `action.New[Req, Res]` API. Generated action execution uses no reflection, dynamic dispatch, or request-copy adapter.
 
 See the [generic Go-to-Flow bridge design](docs/generic-bridge-design.md) for the recommended cross-project scope and staged roadmap.
 
@@ -26,16 +26,16 @@ go test -bench=BenchmarkActionWrapperComparison -benchmem ./internal/generatedfi
 Build the command from this checkout:
 
 ```sh
-go build -o ./nflow-genlib ./cmd/nflow-genlib
+go build -o ./nflowgen ./cmd/nflowgen
 ```
 
 Run it with the canonical YAML definition:
 
 ```sh
-nflow-genlib generate --manifest nflow-genlib.yaml
+nflowgen generate --manifest nflowgen.yaml
 ```
 
-Install the released command with `go install github.com/nexssp/flowgen/cmd/nflow-genlib@v0.1.0`, or build it from this checkout. The command writes only the generated file; its default is `nexssflow/genlib_generated.go` in the consumer module.
+Install the released command with `go install github.com/nexssp/flowgen/cmd/nflowgen@v0.1.0`, or build it from this checkout. The command writes only the generated file; its default is `nexssflow/genlib_generated.go` in the consumer module.
 
 `--func` is repeatable. If it is omitted, the action keys in `--manifest` are the explicit function allowlist; without either selector, generation fails. The generator never auto-exposes other exported functions. A manifest can also set `package`, `namespace`, `dir`, or `out`; corresponding command-line flags override those settings. With a manifest, the package defaults to `./library`, the namespace is inferred from the action names, and the directory defaults to the manifest's directory. The default output is `nexssflow/genlib_generated.go` within the selected directory. Relative `dir` and `out` values in YAML are resolved from the YAML file. By default, the generated `nexssflow` package contains a bundle factory and an `init` registration for NFlow consumers to load through Flow's ordinary `@require` path.
 
@@ -53,21 +53,21 @@ All eight integrations have plain `.nflow` examples, manifests, and generated st
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
-| `examples/catalog` | `generated/catalog` | `FindUser` | `examples/catalog/nflow-genlib.yaml` | `generated/catalog/nexssflow/genlib_generated.go` |
-| `examples/io` | `generated/go_io` | `CopyText`, `ReadAllText`, `ReadLimitedText` | `examples/io/nflow-genlib.yaml` | `generated/go_io/nexssflow/genlib_generated.go` |
-| `examples/flag` | `generated/flag_repo` | `ParseFlags` | `examples/flag/nflow-genlib.yaml` | `generated/flag_repo/nexssflow/genlib_generated.go` |
-| `examples/os` | `generated/os_repo` | `InspectFile` | `examples/os/nflow-genlib.yaml` | `generated/os_repo/nexssflow/genlib_generated.go` |
-| `examples/template` | `generated/template_repo` | `RenderTemplate` | `examples/template/nflow-genlib.yaml` | `generated/template_repo/nexssflow/genlib_generated.go` |
-| `examples/xxhash` | `generated/xxhash_repo` | `HashText` | `examples/xxhash/nflow-genlib.yaml` | `generated/xxhash_repo/nexssflow/genlib_generated.go` |
-| `examples/textkit` | `generated/textkit` | `Normalize`, `CountWords` | `examples/textkit/nflow-genlib.yaml` | `generated/textkit/nexssflow/genlib_generated.go` |
-| `examples/money` | `generated/money` | `BuildOrderReport` | `examples/money/nflow-genlib.yaml` | `generated/money/nexssflow/genlib_generated.go` |
+| `examples/catalog` | `generated/catalog` | `FindUser` | `examples/catalog/nflowgen.yaml` | `generated/catalog/nexssflow/genlib_generated.go` |
+| `examples/io` | `generated/go_io` | `CopyText`, `ReadAllText`, `ReadLimitedText` | `examples/io/nflowgen.yaml` | `generated/go_io/nexssflow/genlib_generated.go` |
+| `examples/flag` | `generated/flag_repo` | `ParseFlags` | `examples/flag/nflowgen.yaml` | `generated/flag_repo/nexssflow/genlib_generated.go` |
+| `examples/os` | `generated/os_repo` | `InspectFile` | `examples/os/nflowgen.yaml` | `generated/os_repo/nexssflow/genlib_generated.go` |
+| `examples/template` | `generated/template_repo` | `RenderTemplate` | `examples/template/nflowgen.yaml` | `generated/template_repo/nexssflow/genlib_generated.go` |
+| `examples/xxhash` | `generated/xxhash_repo` | `HashText` | `examples/xxhash/nflowgen.yaml` | `generated/xxhash_repo/nexssflow/genlib_generated.go` |
+| `examples/textkit` | `generated/textkit` | `Normalize`, `CountWords` | `examples/textkit/nflowgen.yaml` | `generated/textkit/nexssflow/genlib_generated.go` |
+| `examples/money` | `generated/money` | `BuildOrderReport` | `examples/money/nflowgen.yaml` | `generated/money/nexssflow/genlib_generated.go` |
 
 For example, the I/O integration contains:
 
 ```text
 examples/io/
 ├── main.nflow                      # workflow, assertions, and local @require
-└── nflow-genlib.yaml               # canonical selection and action metadata
+└── nflowgen.yaml               # canonical selection and action metadata
 
 generated/go_io/
 ├── library/io.go                   # Go wrapper; uses the standard library io package

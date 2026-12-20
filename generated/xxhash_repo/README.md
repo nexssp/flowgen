@@ -1,8 +1,8 @@
 # xxhash_repo
 
-A standalone Go bundle project for the `xxhash` integration example in `nflow-genlib`. The wrapper implementation lives in `library/`; `nexssflow/genlib_generated.go` exposes the typed Flow bundle. This project has its own `go.mod` and can be copied or pushed independently.
+A standalone Go bundle project for the `xxhash` integration example in `nflowgen`. The wrapper implementation lives in `library/`; `nexssflow/genlib_generated.go` exposes the typed Flow bundle. This project has its own `go.mod` and can be copied or pushed independently.
 
-The canonical generation definition is `../../examples/xxhash/nflow-genlib.yaml` in the parent checkout; it is not copied into this module. The module path is `github.com/nexssp/flowgen/generated/xxhash_repo`, under the canonical FlowGen module namespace. To publish this bundle from another repository, set its module path and regenerate:
+The canonical generation definition is `../../examples/xxhash/nflowgen.yaml` in the parent checkout; it is not copied into this module. The module path is `github.com/nexssp/flowgen/generated/xxhash_repo`, under the canonical FlowGen module namespace. To publish this bundle from another repository, set its module path and regenerate:
 
 ```sh
 go mod edit -module github.com/<your-org>/xxhash_repo

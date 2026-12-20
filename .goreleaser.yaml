@@ -1,0 +1,45 @@
+version: 2
+project_name: nflowgen
+
+builds:
+  - id: nflowgen
+    main: ./cmd/nflowgen
+    binary: nflowgen
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+      - -mod=readonly
+    ldflags:
+      - >-
+        -s -w
+
+archives:
+  - formats: [tar.gz]
+    name_template: 'nflowgen_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+
+checksum:
+  name_template: 'nflowgen_{{ .Version }}_checksums.txt'
+  algorithm: sha256
+
+changelog:
+  use: git
+
+release:
+  github:
+    owner: nexssp
+    name: flowgen
+  prerelease: auto
+  mode: keep-existing

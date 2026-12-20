@@ -11,28 +11,28 @@ test:
 generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money
 
 generate-example-catalog:
-	go run ./cmd/nflow-genlib generate --manifest examples/catalog/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/catalog/nflowgen.yaml
 
 generate-example-io:
-	go run ./cmd/nflow-genlib generate --manifest examples/io/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/io/nflowgen.yaml
 
 generate-example-flag:
-	go run ./cmd/nflow-genlib generate --manifest examples/flag/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/flag/nflowgen.yaml
 
 generate-example-os:
-	go run ./cmd/nflow-genlib generate --manifest examples/os/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/os/nflowgen.yaml
 
 generate-example-template:
-	go run ./cmd/nflow-genlib generate --manifest examples/template/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/template/nflowgen.yaml
 
 generate-example-xxhash:
-	go run ./cmd/nflow-genlib generate --manifest examples/xxhash/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/xxhash/nflowgen.yaml
 
 generate-example-textkit:
-	go run ./cmd/nflow-genlib generate --manifest examples/textkit/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/textkit/nflowgen.yaml
 
 generate-example-money:
-	go run ./cmd/nflow-genlib generate --manifest examples/money/nflow-genlib.yaml
+	go run ./cmd/nflowgen generate --manifest examples/money/nflowgen.yaml
 
 example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money
 
@@ -62,4 +62,4 @@ example-money: generate-example-money
 	$(NFLOW) run examples/money/order_report.nflow --json
 
 build:
-	go build -o nflow-genlib ./cmd/nflow-genlib
+	go build -o nflowgen ./cmd/nflowgen
