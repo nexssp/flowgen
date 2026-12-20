@@ -49,7 +49,7 @@ This keeps the existing adapter as the single owner of the bundle ID, library, a
 
 ## Flow examples through `@require`
 
-All eight integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
+All eleven integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
@@ -87,11 +87,11 @@ From the project root, generate one integration bundle without running its examp
 ```sh
 make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash, -textkit, -money
 make example-catalog          # or: example-io, -flag, -os, -template, -xxhash, -textkit, -money
-make generate-examples       # generate all eight bundles; do not run examples
-make example-nflow           # run all eight @require-based integrations
+make generate-examples       # generate all eleven bundles; do not run examples
+make example-nflow           # run all eleven @require-based integrations
 ```
 
-All seven examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
+All examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.
 
 ## Supported functions and payloads
 
@@ -107,16 +107,32 @@ More than one non-context parameter is not supported; for such APIs, wrap the in
 
 **Request and response types.** The request (when present) and the response may be any JSON-serializable type: scalars (`string`, `int`, `bool`, …), named scalar types, arrays/slices, string-keyed maps, structs, or a pointer to one of these. A top-level pointer mirrors the library signature exactly; nested pointers inside a struct remain rejected.
 
-**Results.** A function must return at least one value, and its final result may be `error`. When a function returns exactly one non-error value, that value is the action's typed response directly:
+**Results.** A function must return at least one value, and its final result may be `error`. When it returns exactly one non-error value, that value is the action's typed response; when it returns several (`func Stat(path string) (int64, int64, error)`), nflowgen synthesizes a response struct with fields `Value0`, `Value1`, … so the action still exposes a single typed response.
+
+Putting the parameters, payload types, and results together, the following signatures are supported (`Req`/`Res` stand for any allowed payload type — scalar, slice, map, struct, named type, or a pointer to one):
 
 ```go
-func Find(Request) Response
-func Find(Request) (Response, error)
-func Find(context.Context, Request) Response
-func Find(context.Context, Request) (Response, error)
-```
+// no request value
+func Now() Res
+func Now() (Res, error)
 
-When a function returns several non-error values (`func Stat(path string) (int64, int64, error)`), nflowgen synthesizes a response struct with fields `Value0`, `Value1`, … (one per returned value) so the action still exposes a single typed response.
+// single request value
+func Find(Req) Res
+func Find(Req) (Res, error)
+
+// leading context.Context
+func Find(ctx context.Context, Req) Res
+func Find(ctx context.Context, Req) (Res, error)
+
+// trailing context.Context
+func Lookup(email string, ctx context.Context) (*Profile, error)
+
+// pointer request/response
+func Normalize(p *Profile) *Profile
+
+// multiple non-error results -> synthesized response struct
+func Split(v string) (major, minor, patch int, err error)
+```
 
 Methods, generic functions, variadic functions, and payloads containing interface/`any`, functions, channels, unsafe pointers, or lifecycle-managed handles/resources remain unsupported.
 
