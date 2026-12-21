@@ -1,0 +1,5 @@
+dir: ../../generated/go_fileio
+actions:
+  WriteFile:
+    name: file_io.write_file
+    description: Write rendered text atomically to a file

@@ -1,0 +1,11 @@
+@description "Write rendered text to a file through a generated Go bundle"
+@require ../../generated/go_fileio
+
+{
+  path: "examples/fileio/generated-output.md",
+  text: "# Generated context\n\nhello from flowgen"
+}
+  -> file_io.write_file
+
+@assert result.path == "examples/fileio/generated-output.md"
+@assert result.bytes > 0

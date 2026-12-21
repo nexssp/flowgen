@@ -3,7 +3,7 @@ module github.com/nexssp/flowgen
 go 1.27.5
 
 require (
-	github.com/nexssp/flow v0.128.1
+	github.com/nexssp/flow v0.128.2
 	github.com/nexssp/kernel v1.1.1
 	golang.org/x/tools v0.54.0
 	gopkg.in/yaml.v3 v3.0.1

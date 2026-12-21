@@ -49,12 +49,13 @@ This keeps the existing adapter as the single owner of the bundle ID, library, a
 
 ## Flow examples through `@require`
 
-All eleven integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
+All twelve integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.
 
 | Example | Generated project | Selected functions | Manifest | Generated bundle |
 | --- | --- | --- | --- | --- |
 | `examples/catalog` | `generated/catalog` | `FindUser` | `examples/catalog/nflowgen.yaml` | `generated/catalog/nexssflow/genlib_generated.go` |
 | `examples/io` | `generated/go_io` | `CopyText`, `ReadAllText`, `ReadLimitedText` | `examples/io/nflowgen.yaml` | `generated/go_io/nexssflow/genlib_generated.go` |
+| `examples/fileio` | `generated/go_fileio` | `WriteFile` | `examples/fileio/nflowgen.yaml` | `generated/go_fileio/nexssflow/genlib_generated.go` |
 | `examples/flag` | `generated/flag_repo` | `ParseFlags` | `examples/flag/nflowgen.yaml` | `generated/flag_repo/nexssflow/genlib_generated.go` |
 | `examples/os` | `generated/os_repo` | `InspectFile` | `examples/os/nflowgen.yaml` | `generated/os_repo/nexssflow/genlib_generated.go` |
 | `examples/template` | `generated/template_repo` | `RenderTemplate` | `examples/template/nflowgen.yaml` | `generated/template_repo/nexssflow/genlib_generated.go` |
@@ -87,8 +88,8 @@ From the project root, generate one integration bundle without running its examp
 ```sh
 make generate-example-catalog # or: generate-example-io, -flag, -os, -template, -xxhash, -textkit, -money
 make example-catalog          # or: example-io, -flag, -os, -template, -xxhash, -textkit, -money
-make generate-examples       # generate all eleven bundles; do not run examples
-make example-nflow           # run all eleven @require-based integrations
+make generate-examples       # generate all twelve bundles; do not run examples
+make example-nflow           # run all twelve @require-based integrations
 ```
 
 All examples are source-only NFlow folders, and each generated bundle project is a separate Go module; the root `go test ./...` does not descend into those generated modules. Their generated bundle files are checked in so each project is complete and independently buildable. There are no app-specific `main.go` hosts: Flow loads every generated library through `@require`.

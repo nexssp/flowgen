@@ -1,6 +1,6 @@
 NFLOW ?= nflow
 
-.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile example-nflow example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
+.PHONY: fmt test build generate-examples generate-example-catalog generate-example-io generate-example-fileio generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile example-nflow example-catalog example-io example-fileio example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
 
 fmt:
 	gofmt -w $$(find . -name '*.go' -not -path './vendor/*')
@@ -8,13 +8,16 @@ fmt:
 test:
 	go test ./...
 
-generate-examples: generate-example-catalog generate-example-io generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile
+generate-examples: generate-example-catalog generate-example-io generate-example-fileio generate-example-flag generate-example-os generate-example-template generate-example-xxhash generate-example-textkit generate-example-money generate-example-semver generate-example-ids generate-example-profile
 
 generate-example-catalog:
 	go run ./cmd/nflowgen generate --manifest examples/catalog/nflowgen.yaml
 
 generate-example-io:
 	go run ./cmd/nflowgen generate --manifest examples/io/nflowgen.yaml
+
+generate-example-fileio:
+	go run ./cmd/nflowgen generate --manifest examples/fileio/nflowgen.yaml
 
 generate-example-flag:
 	go run ./cmd/nflowgen generate --manifest examples/flag/nflowgen.yaml
@@ -34,13 +37,16 @@ generate-example-textkit:
 generate-example-money:
 	go run ./cmd/nflowgen generate --manifest examples/money/nflowgen.yaml
 
-example-nflow: example-catalog example-io example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
+example-nflow: example-catalog example-io example-fileio example-flag example-os example-template example-xxhash example-textkit example-money example-semver example-ids example-profile
 
 example-catalog: generate-example-catalog
 	$(NFLOW) run examples/catalog/main.nflow --json
 
 example-io: generate-example-io
 	$(NFLOW) run examples/io/main.nflow --json
+
+example-fileio: generate-example-fileio
+	$(NFLOW) run examples/fileio/main.nflow --json
 
 example-flag: generate-example-flag
 	$(NFLOW) run examples/flag/main.nflow --json
