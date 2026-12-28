@@ -3,7 +3,7 @@ module github.com/nexssp/flowgen/generated/money
 go 1.27.5
 
 require (
-	github.com/nexssp/flow v0.139.1
+	github.com/nexssp/flow v0.139.4
 	github.com/nexssp/kernel v1.1.2
 	github.com/shopspring/decimal v1.6.0
 )
