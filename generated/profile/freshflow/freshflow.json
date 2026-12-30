@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "profile",
+  "actions": [
+    {
+      "name": "profile.lookup",
+      "constructor": "LookupAction",
+      "requestType": "string",
+      "responseType": "*genlib.Profile"
+    },
+    {
+      "name": "profile.normalize",
+      "constructor": "NormalizeAction",
+      "requestType": "*genlib.Profile",
+      "responseType": "*genlib.Profile"
+    }
+  ],
+  "types": [
+    {
+      "name": "Profile",
+      "fields": [
+        {
+          "name": "ID",
+          "type": "string"
+        },
+        {
+          "name": "Name",
+          "type": "string"
+        },
+        {
+          "name": "Email",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

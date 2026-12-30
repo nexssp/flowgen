@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "os_repo",
+  "actions": [
+    {
+      "name": "os_repo.inspect_file",
+      "constructor": "InspectFileAction",
+      "requestType": "InspectFileRequest",
+      "responseType": "InspectFileResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "InspectFileRequest",
+      "fields": [
+        {
+          "name": "Path",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "InspectFileResponse",
+      "fields": [
+        {
+          "name": "Name",
+          "type": "string"
+        },
+        {
+          "name": "Size",
+          "type": "int64"
+        },
+        {
+          "name": "IsDirectory",
+          "type": "bool"
+        }
+      ]
+    }
+  ]
+}

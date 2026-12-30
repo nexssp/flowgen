@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "id": "textkit",
+  "actions": [
+    {
+      "name": "textkit.count_words",
+      "constructor": "CountWordsAction",
+      "requestType": "CountWordsRequest",
+      "responseType": "CountWordsResponse"
+    },
+    {
+      "name": "textkit.normalize",
+      "constructor": "NormalizeAction",
+      "requestType": "NormalizeRequest",
+      "responseType": "NormalizeResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "CountWordsRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "CountWordsResponse",
+      "fields": [
+        {
+          "name": "Count",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "name": "NormalizeRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "NormalizeResponse",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

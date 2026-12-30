@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "ids",
+  "actions": [
+    {
+      "name": "ids.fingerprint",
+      "constructor": "FingerprintAction",
+      "requestType": "[]string",
+      "responseType": "string"
+    },
+    {
+      "name": "ids.hash",
+      "constructor": "HashAction",
+      "requestType": "string",
+      "responseType": "string"
+    },
+    {
+      "name": "ids.new_token",
+      "constructor": "NewTokenAction",
+      "requestType": "struct{}",
+      "responseType": "string"
+    }
+  ],
+  "types": []
+}

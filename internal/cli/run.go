@@ -54,6 +54,7 @@ type generateConfig struct {
 	directory    string
 	outputPath   string
 	fragment     bool
+	target       string
 }
 
 func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -68,6 +69,7 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	flags.StringVar(&cfg.outputPath, "out", "", "override generated Go file path (default: mode-specific file in nexssflow/ under --dir)")
 	flags.StringVar(&cfg.directory, "dir", "", "override consumer module or workspace directory from --manifest")
 	flags.BoolVar(&cfg.fragment, "fragment", false, "generate an action-list helper without a bundle or registration")
+	flags.StringVar(&cfg.target, "target", "legacy", "generation target: legacy (compiler.Bundle) or fresh (typed Kernel bundle for flow_fresh)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -76,6 +78,15 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", flags.Args())
+	}
+	if cfg.target == "" {
+		cfg.target = "legacy"
+	}
+	if cfg.target != "legacy" && cfg.target != "fresh" {
+		return fmt.Errorf("unsupported target %q (expected legacy or fresh)", cfg.target)
+	}
+	if cfg.target == "fresh" && cfg.fragment {
+		return errors.New("--fragment is only supported by the legacy target")
 	}
 
 	manifestValue, err := applyManifest(&cfg)
@@ -109,9 +120,21 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if writeErr := output.WriteAtomic(cfg.outputPath, source); writeErr != nil {
 		return writeErr
 	}
+	if cfg.target == "fresh" {
+		manifestSource, manifestErr := sourcegen.RenderFreshManifest(bundle)
+		if manifestErr != nil {
+			return manifestErr
+		}
+		manifestPath := filepath.Join(filepath.Dir(cfg.outputPath), "freshflow.json")
+		if writeErr := output.WriteAtomic(manifestPath, manifestSource); writeErr != nil {
+			return writeErr
+		}
+	}
 	mode := ""
 	if cfg.fragment {
 		mode = " as an action fragment"
+	} else if cfg.target == "fresh" {
+		mode = " as a fresh typed bundle"
 	}
 	_, err = fmt.Fprintf(stdout, "generated %d action(s)%s in %s\n", len(bundle.Actions), mode, cfg.outputPath)
 	return err
@@ -175,8 +198,14 @@ func finalizePaths(cfg *generateConfig) error {
 		fileName := "genlib_generated.go"
 		if cfg.fragment {
 			fileName = "genlib_" + cfg.namespace + "_actions.go"
+		} else if cfg.target == "fresh" {
+			fileName = "fresh_generated.go"
 		}
-		cfg.outputPath = filepath.Join(cfg.directory, "nexssflow", fileName)
+		directory := "nexssflow"
+		if cfg.target == "fresh" {
+			directory = "freshflow"
+		}
+		cfg.outputPath = filepath.Join(cfg.directory, directory, fileName)
 	}
 	if cfg.importPath == "" || cfg.namespace == "" {
 		return errors.New("--package and --namespace are required when they cannot be read from --manifest")
@@ -194,6 +223,10 @@ func manifestFunctions(manifestValue *manifest.Manifest) []string {
 }
 
 func renderBundle(cfg *generateConfig, bundle generator.BundleSpec) ([]byte, error) {
+	if cfg.target == "fresh" {
+		bundle.PackageName = "freshflow"
+		return sourcegen.RenderFreshBundleSource(bundle)
+	}
 	render := sourcegen.RenderBundleSource
 	if cfg.fragment {
 		render = sourcegen.RenderActionsFragment
@@ -221,8 +254,8 @@ func printUsage(writer io.Writer) {
 	_, _ = fmt.Fprintln(writer, `nflowgen generates typed Flow bundles from selected Go functions.
 
 Usage:
-  nflowgen generate [--manifest FILE] [--package IMPORT_PATH] [--namespace NAME] [--func Func ...] [--fragment] [--out FILE] [--dir DIR]
+  nflowgen generate [--manifest FILE] [--package IMPORT_PATH] [--namespace NAME] [--func Func ...] [--fragment] [--target legacy|fresh] [--out FILE] [--dir DIR]
   nflowgen version
 
-The generate command only exposes explicitly selected exported package functions. A manifest may supply package, namespace, directory, output, and action metadata; command-line flags override manifest settings. When --func is omitted, action keys in --manifest are the explicit allowlist. With a manifest, package defaults to ./library, namespace is inferred from action names, and directory defaults to the manifest's directory. Output defaults to nexssflow/genlib_generated.go for a bundle or nexssflow/genlib_<namespace>_actions.go with --fragment. The fragment exports Genlib<Namespace>Actions() for appending to an existing action library and does not generate Bundle() or init().`)
+The generate command only exposes explicitly selected exported package functions. A manifest may supply package, namespace, directory, output, and action metadata; command-line flags override manifest settings. When --func is omitted, action keys in --manifest are the explicit allowlist. With a manifest, package defaults to ./library, namespace is inferred from action names, and directory defaults to the manifest's directory. Output defaults to nexssflow/genlib_generated.go for a bundle or nexssflow/genlib_<namespace>_actions.go with --fragment. The fragment exports Genlib<Namespace>Actions() for appending to an existing action library and does not generate Bundle() or init(). With --target fresh, output defaults to freshflow/fresh_generated.go and emits typed Kernel action constructors plus nominal type aliases and a Binding manifest for flow_fresh, without importing github.com/nexssp/flow/compiler.`)
 }

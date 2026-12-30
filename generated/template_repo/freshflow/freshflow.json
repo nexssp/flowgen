@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "template_repo",
+  "actions": [
+    {
+      "name": "template_repo.render_template",
+      "constructor": "RenderTemplateAction",
+      "requestType": "RenderTemplateRequest",
+      "responseType": "RenderTemplateResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "RenderTemplateRequest",
+      "fields": [
+        {
+          "name": "Template",
+          "type": "string"
+        },
+        {
+          "name": "Name",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "RenderTemplateResponse",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

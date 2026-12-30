@@ -44,4 +44,15 @@ type BundleSpec struct {
 	Imports     []ImportSpec
 	Actions     []ActionSpec
 	TypeDefs    []TypeDef
+	Types       []TypeShape
+}
+
+type TypeShape struct {
+	Name   string
+	Fields []TypeShapeField
+}
+
+type TypeShapeField struct {
+	Name string
+	Type string
 }

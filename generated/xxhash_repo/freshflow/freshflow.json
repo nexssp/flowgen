@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "xxhash_repo",
+  "actions": [
+    {
+      "name": "xxhash_repo.hash_text",
+      "constructor": "HashTextAction",
+      "requestType": "HashTextRequest",
+      "responseType": "HashTextResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "HashTextRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "HashTextResponse",
+      "fields": [
+        {
+          "name": "Hex",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

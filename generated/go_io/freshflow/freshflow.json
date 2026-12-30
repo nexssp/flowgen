@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "id": "go_io",
+  "actions": [
+    {
+      "name": "go_io.copy_text",
+      "constructor": "CopyTextAction",
+      "requestType": "CopyTextRequest",
+      "responseType": "CopyTextResponse"
+    },
+    {
+      "name": "go_io.read_all_text",
+      "constructor": "ReadAllTextAction",
+      "requestType": "ReadAllTextRequest",
+      "responseType": "ReadAllTextResponse"
+    },
+    {
+      "name": "go_io.read_limited_text",
+      "constructor": "ReadLimitedTextAction",
+      "requestType": "ReadLimitedTextRequest",
+      "responseType": "ReadLimitedTextResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "CopyTextRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "CopyTextResponse",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        },
+        {
+          "name": "Bytes",
+          "type": "int64"
+        }
+      ]
+    },
+    {
+      "name": "ReadAllTextRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "ReadAllTextResponse",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        },
+        {
+          "name": "Bytes",
+          "type": "int64"
+        }
+      ]
+    },
+    {
+      "name": "ReadLimitedTextRequest",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        },
+        {
+          "name": "Limit",
+          "type": "int64"
+        }
+      ]
+    },
+    {
+      "name": "ReadLimitedTextResponse",
+      "fields": [
+        {
+          "name": "Text",
+          "type": "string"
+        },
+        {
+          "name": "Bytes",
+          "type": "int64"
+        }
+      ]
+    }
+  ]
+}

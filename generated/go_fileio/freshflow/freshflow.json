@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "file_io",
+  "actions": [
+    {
+      "name": "file_io.write_file",
+      "constructor": "WriteFileAction",
+      "requestType": "WriteFileRequest",
+      "responseType": "WriteFileResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "WriteFileRequest",
+      "fields": [
+        {
+          "name": "Path",
+          "type": "string"
+        },
+        {
+          "name": "Text",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "WriteFileResponse",
+      "fields": [
+        {
+          "name": "Path",
+          "type": "string"
+        },
+        {
+          "name": "Bytes",
+          "type": "int"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "flag_repo",
+  "actions": [
+    {
+      "name": "flag_repo.parse_flags",
+      "constructor": "ParseFlagsAction",
+      "requestType": "ParseFlagsRequest",
+      "responseType": "ParseFlagsResponse"
+    }
+  ],
+  "types": [
+    {
+      "name": "ParseFlagsRequest",
+      "fields": [
+        {
+          "name": "Args",
+          "type": "[]string"
+        }
+      ]
+    },
+    {
+      "name": "ParseFlagsResponse",
+      "fields": [
+        {
+          "name": "Name",
+          "type": "string"
+        },
+        {
+          "name": "Limit",
+          "type": "int"
+        },
+        {
+          "name": "Verbose",
+          "type": "bool"
+        }
+      ]
+    }
+  ]
+}

@@ -47,6 +47,26 @@ Actions: append(existingActions, GenlibRepoActions()...),
 
 This keeps the existing adapter as the single owner of the bundle ID, library, and registration while letting FlowGen generate additional typed action bridges.
 
+## Fresh typed target
+
+`--target fresh` emits a typed bundle for the standalone `flow_fresh` module instead of a legacy `compiler.Bundle`. The output defaults to `freshflow/fresh_generated.go`. It imports `github.com/nexssp/kernel/action` directly and does not import `github.com/nexssp/flow/compiler` or generate `init` registration or `action.AnyAction`.
+
+Each selected function produces a constructor such as `CalculateAction() *action.Builder[Req, Res]`, using the existing generated error mapping. Named request/result types from the wrapped library are re-exported as nominal type aliases so Flow Fresh bindings can use them without an `any` or map bridge. The generated `Bindings` Go manifest lists each canonical action name, constructor, request type, and response type. A deterministic `freshflow.json` sidecar is written next to the Go file for Flow Fresh's original `@require` directive; it also carries field descriptors for named request/response structs, allowing Flow Fresh to match original-style schema names structurally. Flow Fresh resolves the local Go package import path from the module's `go.mod` and binds the action automatically.
+
+Example (from this checkout, generating into a sibling `flow_fresh` module):
+
+```sh
+go run ./cmd/nflowgen generate \
+  --package github.com/nexssp/flow_fresh/libraries/fees \
+  --namespace fees --func Calculate --target fresh \
+  --dir ../flow_fresh \
+  --out ../flow_fresh/bundles/fees/fresh_generated.go
+```
+
+`--target fresh` does not support `--fragment`; the legacy target remains the default. Flow Fresh binds the generated constructor through `@require <bundle-dir>` and its typed adapter performs the schema-to-bundle nominal conversion.
+
+All 13 original `.nflow` example files have been generated and run unchanged through flow_fresh using fresh target bundles at `generated/*/freshflow` and generated runners at `generated/*/flowspec_*`.
+
 ## Flow examples through `@require`
 
 All twelve integrations have plain `.nflow` examples, manifests, and generated standalone bundle modules. Each `.nflow` source loads its local generated module through Flow's ordinary `@require` directive; no app-specific Go host is needed. The examples target Flow `v0.117.1`. That CLI can misidentify this repository as the Flow source tree when launched from this checkout because `github.com/nexssp/flowgen` shares a prefix with Flow's module path; run it from the Flow source root with absolute example paths. See the [current handover](docs/handover.md) for verified commands and results.

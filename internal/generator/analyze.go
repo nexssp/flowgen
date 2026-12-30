@@ -96,7 +96,80 @@ func Analyze(ctx context.Context, options AnalyzeOptions) (BundleSpec, error) {
 		Imports:     imports.specs(),
 		Actions:     actions,
 		TypeDefs:    typeDefs,
+		Types:       collectTypeShapes(functionsToGenerate, actions, imports),
 	}, nil
+}
+
+func collectTypeShapes(functions []rawFunction, actions []ActionSpec, imports *importRegistry) []TypeShape {
+	byName := make(map[string]TypeShape)
+	seen := make(map[string]struct{})
+	for index, function := range functions {
+		collectTypeShape(function.requestType, imports, byName, seen)
+		collectTypeShape(function.responseType, imports, byName, seen)
+		for _, resultType := range function.multiResponse {
+			collectTypeShape(resultType, imports, byName, seen)
+		}
+		if len(function.multiResponse) != 0 && index < len(actions) {
+			shapeName := actions[index].ResponseType
+			fields := make([]TypeShapeField, 0, len(function.multiResponse))
+			for fieldIndex, resultType := range function.multiResponse {
+				fields = append(fields, TypeShapeField{
+					Name: fmt.Sprintf("Value%d", fieldIndex), Type: types.TypeString(resultType, imports.qualifier),
+				})
+			}
+			byName[shapeName] = TypeShape{Name: shapeName, Fields: fields}
+		}
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	result := make([]TypeShape, 0, len(names))
+	for _, name := range names {
+		result = append(result, byName[name])
+	}
+	return result
+}
+
+func collectTypeShape(input types.Type, imports *importRegistry, byName map[string]TypeShape, seen map[string]struct{}) {
+	if input == nil {
+		return
+	}
+	t := types.Unalias(input)
+	if pointer, ok := t.(*types.Pointer); ok {
+		collectTypeShape(pointer.Elem(), imports, byName, seen)
+		return
+	}
+	if slice, ok := t.(*types.Slice); ok {
+		collectTypeShape(slice.Elem(), imports, byName, seen)
+		return
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj() == nil || !named.Obj().Exported() {
+		return
+	}
+	structure, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	name := named.Obj().Name()
+	if _, exists := seen[name]; exists {
+		return
+	}
+	seen[name] = struct{}{}
+	fields := make([]TypeShapeField, 0, structure.NumFields())
+	for index := 0; index < structure.NumFields(); index++ {
+		field := structure.Field(index)
+		if !field.Exported() || reflect.StructTag(structure.Tag(index)).Get("json") == "-" {
+			continue
+		}
+		fields = append(fields, TypeShapeField{
+			Name: field.Name(), Type: types.TypeString(field.Type(), imports.qualifier),
+		})
+		collectTypeShape(field.Type(), imports, byName, seen)
+	}
+	byName[name] = TypeShape{Name: name, Fields: fields}
 }
 
 func loadPackage(ctx context.Context, options AnalyzeOptions) (*packages.Package, error) {
@@ -333,7 +406,16 @@ func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg
 }
 
 func synthesizedResponseName(actionName string) string {
-	return strings.ReplaceAll(actionName, ".", "_") + "Result"
+	var builder strings.Builder
+	for _, segment := range strings.Split(actionName, ".") {
+		if segment == "" {
+			continue
+		}
+		builder.WriteString(strings.ToUpper(segment[:1]))
+		builder.WriteString(segment[1:])
+	}
+	builder.WriteString("Result")
+	return builder.String()
 }
 
 type rawFunction struct {

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "catalog",
+  "actions": [
+    {
+      "name": "catalog.find_user",
+      "constructor": "FindUserAction",
+      "requestType": "FindUserRequest",
+      "responseType": "User"
+    }
+  ],
+  "types": [
+    {
+      "name": "FindUserRequest",
+      "fields": [
+        {
+          "name": "ID",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "User",
+      "fields": [
+        {
+          "name": "Name",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

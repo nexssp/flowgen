@@ -104,6 +104,63 @@ func TestManifestSuppliesGenerationDefaults(t *testing.T) {
 	}
 }
 
+func TestGenerateFreshTargetEmitsTypedCompilerFreeBundle(t *testing.T) {
+	_, sourceFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	root := filepath.Clean(filepath.Join(filepath.Dir(sourceFile), "..", ".."))
+	outputPath := filepath.Join(t.TempDir(), "fresh_generated.go")
+	args := []string{
+		"generate",
+		"--package", "github.com/nexssp/flowgen/internal/fixturelib",
+		"--namespace", "fixture",
+		"--func", "FindUser",
+		"--target", "fresh",
+		"--out", outputPath,
+		"--dir", root,
+	}
+	var stdout, stderr bytes.Buffer
+	if err := Run(context.Background(), args, &stdout, &stderr); err != nil {
+		t.Fatalf("Run(generate fresh) error = %v; stderr = %s", err, stderr.String())
+	}
+	generated, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(generated)
+	for _, forbidden := range []string{"github.com/nexssp/flow/compiler", "compiler.Bundle", "action.AnyAction"} {
+		if strings.Contains(source, forbidden) {
+			t.Errorf("fresh target contains legacy marker %q:\n%s", forbidden, source)
+		}
+	}
+	for _, required := range []string{
+		"package freshflow",
+		"func FindUserAction() *action.Builder[genlib.Request, genlib.Response]",
+		"type Request = genlib.Request",
+		"type Response = genlib.Response",
+		"var Bindings = []Binding{",
+		`Name: "fixture.find_user"`,
+	} {
+		if !strings.Contains(source, required) {
+			t.Errorf("fresh target is missing %q:\n%s", required, source)
+		}
+	}
+	if !strings.Contains(stdout.String(), "as a fresh typed bundle") {
+		t.Fatalf("fresh target status = %q", stdout.String())
+	}
+	manifestPath := filepath.Join(filepath.Dir(outputPath), "freshflow.json")
+	manifestSource, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatalf("read fresh manifest: %v", err)
+	}
+	for _, required := range []string{`"version": 1`, `"name": "fixture.find_user"`, `"constructor": "FindUserAction"`, `"requestType": "Request"`, `"responseType": "Response"`, `"types": [`, `"name": "Request"`, `"type": "string"`} {
+		if !strings.Contains(string(manifestSource), required) {
+			t.Errorf("fresh manifest is missing %q:\n%s", required, manifestSource)
+		}
+	}
+}
+
 func TestGenerateActionFragment(t *testing.T) {
 	_, sourceFile, _, ok := runtime.Caller(0)
 	if !ok {

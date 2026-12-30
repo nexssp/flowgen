@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "id": "money",
+  "actions": [
+    {
+      "name": "money.build_order_report",
+      "constructor": "BuildOrderReportAction",
+      "requestType": "BuildOrderReportRequest",
+      "responseType": "OrderReport"
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildOrderReportRequest",
+      "fields": [
+        {
+          "name": "Lines",
+          "type": "[]genlib.OrderLine"
+        }
+      ]
+    },
+    {
+      "name": "LineAmounts",
+      "fields": [
+        {
+          "name": "Description",
+          "type": "string"
+        },
+        {
+          "name": "Net",
+          "type": "string"
+        },
+        {
+          "name": "VAT",
+          "type": "string"
+        },
+        {
+          "name": "Gross",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "OrderLine",
+      "fields": [
+        {
+          "name": "Description",
+          "type": "string"
+        },
+        {
+          "name": "UnitPrice",
+          "type": "string"
+        },
+        {
+          "name": "Quantity",
+          "type": "int64"
+        },
+        {
+          "name": "VATPercent",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "OrderReport",
+      "fields": [
+        {
+          "name": "Lines",
+          "type": "[]genlib.LineAmounts"
+        },
+        {
+          "name": "Net",
+          "type": "string"
+        },
+        {
+          "name": "VAT",
+          "type": "string"
+        },
+        {
+          "name": "Gross",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}
