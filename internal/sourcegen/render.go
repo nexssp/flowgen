@@ -165,6 +165,10 @@ func sortedImports(input []generator.ImportSpec) ([]templateImport, error) {
 		"github.com/nexssp/flow/compiler": {},
 		"github.com/nexssp/kernel/action": {},
 	}
+	return validateTemplateImports(imports, seenAliases, seenPaths)
+}
+
+func validateTemplateImports(imports []generator.ImportSpec, seenAliases, seenPaths map[string]struct{}) ([]templateImport, error) {
 	result := make([]templateImport, 0, len(imports))
 	for _, item := range imports {
 		if !token.IsIdentifier(item.Alias) || item.Alias == "_" {

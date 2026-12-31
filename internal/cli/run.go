@@ -17,7 +17,11 @@ import (
 	"github.com/nexssp/flowgen/internal/sourcegen"
 )
 
-const version = "0.1.0"
+const (
+	version      = "0.1.0"
+	targetLegacy = "legacy"
+	targetFresh  = "fresh"
+)
 
 type stringList []string
 
@@ -69,24 +73,15 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	flags.StringVar(&cfg.outputPath, "out", "", "override generated Go file path (default: mode-specific file in nexssflow/ under --dir)")
 	flags.StringVar(&cfg.directory, "dir", "", "override consumer module or workspace directory from --manifest")
 	flags.BoolVar(&cfg.fragment, "fragment", false, "generate an action-list helper without a bundle or registration")
-	flags.StringVar(&cfg.target, "target", "legacy", "generation target: legacy (compiler.Bundle) or fresh (typed Kernel bundle for flow_fresh)")
+	flags.StringVar(&cfg.target, "target", targetLegacy, "generation target: legacy (compiler.Bundle) or fresh (typed Kernel bundle for flow_fresh)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
 		return err
 	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected positional arguments: %v", flags.Args())
-	}
-	if cfg.target == "" {
-		cfg.target = "legacy"
-	}
-	if cfg.target != "legacy" && cfg.target != "fresh" {
-		return fmt.Errorf("unsupported target %q (expected legacy or fresh)", cfg.target)
-	}
-	if cfg.target == "fresh" && cfg.fragment {
-		return errors.New("--fragment is only supported by the legacy target")
+	if err := validateGenerateOptions(&cfg, flags.Args()); err != nil {
+		return err
 	}
 
 	manifestValue, err := applyManifest(&cfg)
@@ -120,24 +115,45 @@ func runGenerate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if writeErr := output.WriteAtomic(cfg.outputPath, source); writeErr != nil {
 		return writeErr
 	}
-	if cfg.target == "fresh" {
-		manifestSource, manifestErr := sourcegen.RenderFreshManifest(bundle)
-		if manifestErr != nil {
-			return manifestErr
-		}
-		manifestPath := filepath.Join(filepath.Dir(cfg.outputPath), "freshflow.json")
-		if writeErr := output.WriteAtomic(manifestPath, manifestSource); writeErr != nil {
-			return writeErr
-		}
+	if manifestErr := writeFreshManifest(cfg, bundle); manifestErr != nil {
+		return manifestErr
 	}
 	mode := ""
 	if cfg.fragment {
 		mode = " as an action fragment"
-	} else if cfg.target == "fresh" {
+	} else if cfg.target == targetFresh {
 		mode = " as a fresh typed bundle"
 	}
 	_, err = fmt.Fprintf(stdout, "generated %d action(s)%s in %s\n", len(bundle.Actions), mode, cfg.outputPath)
 	return err
+}
+
+func validateGenerateOptions(cfg *generateConfig, positional []string) error {
+	if len(positional) != 0 {
+		return fmt.Errorf("unexpected positional arguments: %v", positional)
+	}
+	if cfg.target == "" {
+		cfg.target = targetLegacy
+	}
+	if cfg.target != targetLegacy && cfg.target != targetFresh {
+		return fmt.Errorf("unsupported target %q (expected legacy or fresh)", cfg.target)
+	}
+	if cfg.target == targetFresh && cfg.fragment {
+		return errors.New("--fragment is only supported by the legacy target")
+	}
+	return nil
+}
+
+func writeFreshManifest(cfg generateConfig, bundle generator.BundleSpec) error {
+	if cfg.target != targetFresh {
+		return nil
+	}
+	manifestSource, err := sourcegen.RenderFreshManifest(bundle)
+	if err != nil {
+		return err
+	}
+	manifestPath := filepath.Join(filepath.Dir(cfg.outputPath), "freshflow.json")
+	return output.WriteAtomic(manifestPath, manifestSource)
 }
 
 func applyManifest(cfg *generateConfig) (*manifest.Manifest, error) {
@@ -198,11 +214,11 @@ func finalizePaths(cfg *generateConfig) error {
 		fileName := "genlib_generated.go"
 		if cfg.fragment {
 			fileName = "genlib_" + cfg.namespace + "_actions.go"
-		} else if cfg.target == "fresh" {
+		} else if cfg.target == targetFresh {
 			fileName = "fresh_generated.go"
 		}
 		directory := "nexssflow"
-		if cfg.target == "fresh" {
+		if cfg.target == targetFresh {
 			directory = "freshflow"
 		}
 		cfg.outputPath = filepath.Join(cfg.directory, directory, fileName)
@@ -223,7 +239,7 @@ func manifestFunctions(manifestValue *manifest.Manifest) []string {
 }
 
 func renderBundle(cfg *generateConfig, bundle generator.BundleSpec) ([]byte, error) {
-	if cfg.target == "fresh" {
+	if cfg.target == targetFresh {
 		bundle.PackageName = "freshflow"
 		return sourcegen.RenderFreshBundleSource(bundle)
 	}

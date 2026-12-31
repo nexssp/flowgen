@@ -1,6 +1,7 @@
 package sourcegen
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"strings"
@@ -103,7 +104,7 @@ func TestRenderFreshManifestIsDeterministicAndMatchesBindings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderFreshManifest second call: %v", err)
 	}
-	if string(first) != string(second) {
+	if !bytes.Equal(first, second) {
 		t.Fatal("fresh manifest output changed between identical calls")
 	}
 	for _, required := range []string{

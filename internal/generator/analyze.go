@@ -159,7 +159,7 @@ func collectTypeShape(input types.Type, imports *importRegistry, byName map[stri
 	}
 	seen[name] = struct{}{}
 	fields := make([]TypeShapeField, 0, structure.NumFields())
-	for index := 0; index < structure.NumFields(); index++ {
+	for index := range structure.NumFields() {
 		field := structure.Field(index)
 		if !field.Exported() || reflect.StructTag(structure.Tag(index)).Get("json") == "-" {
 			continue
@@ -407,7 +407,7 @@ func buildActions(functionsToGenerate []rawFunction, options AnalyzeOptions, pkg
 
 func synthesizedResponseName(actionName string) string {
 	var builder strings.Builder
-	for _, segment := range strings.Split(actionName, ".") {
+	for segment := range strings.SplitSeq(actionName, ".") {
 		if segment == "" {
 			continue
 		}

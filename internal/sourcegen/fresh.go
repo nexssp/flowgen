@@ -2,6 +2,7 @@ package sourcegen
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/format"
 	"go/token"
@@ -54,14 +55,8 @@ func RenderFreshBundleSource(spec generator.BundleSpec) ([]byte, error) {
 	if !token.IsIdentifier(spec.PackageName) || spec.PackageName == "_" {
 		return nil, fmt.Errorf("sourcegen: invalid package name %q", spec.PackageName)
 	}
-	if strings.TrimSpace(spec.ID) == "" {
-		return nil, fmt.Errorf("sourcegen: bundle ID is required")
-	}
-	if err := generator.ValidateNamespace(spec.ID); err != nil {
-		return nil, fmt.Errorf("sourcegen: invalid bundle ID %q", spec.ID)
-	}
-	if len(spec.Actions) == 0 {
-		return nil, fmt.Errorf("sourcegen: at least one action is required")
+	if err := validateFreshBundleSpec(spec); err != nil {
+		return nil, err
 	}
 
 	sorted, err := freshImports(spec.Imports)
@@ -70,8 +65,8 @@ func RenderFreshBundleSource(spec generator.BundleSpec) ([]byte, error) {
 	}
 	actions := append([]generator.ActionSpec(nil), spec.Actions...)
 	sort.Slice(actions, func(i, j int) bool { return actions[i].Name < actions[j].Name })
-	if _, err := sortedActions(actions, spec.ID); err != nil {
-		return nil, err
+	if _, sortErr := sortedActions(actions, spec.ID); sortErr != nil {
+		return nil, sortErr
 	}
 	typeDefs := append([]generator.TypeDef(nil), spec.TypeDefs...)
 	sort.Slice(typeDefs, func(i, j int) bool { return typeDefs[i].Name < typeDefs[j].Name })
@@ -84,7 +79,8 @@ func RenderFreshBundleSource(spec generator.BundleSpec) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, action := range actions {
+	for index := range actions {
+		action := &actions[index]
 		constructor := action.FunctionName + "Action"
 		if !token.IsIdentifier(constructor) {
 			return nil, fmt.Errorf("sourcegen: invalid constructor name %q", constructor)
@@ -119,12 +115,13 @@ func RenderFreshBundleSource(spec generator.BundleSpec) ([]byte, error) {
 		fmt.Fprintf(&source, "// %s is the nominal Flow Fresh binding for %s.\n", alias.Name, alias.Target)
 		fmt.Fprintf(&source, "type %s = %s\n\n", alias.Name, alias.Target)
 	}
-	for _, action := range actions {
+	for index := range actions {
+		action := &actions[index]
 		requestType := action.RequestType
 		if action.ZeroArg {
 			requestType = "struct{}"
 		}
-		expression := strings.TrimSuffix(buildActionExpression(action), ".Build()")
+		expression := strings.TrimSuffix(buildActionExpression(*action), ".Build()")
 		fmt.Fprintf(&source, "// %sAction returns the typed Kernel action for %s.\n", action.FunctionName, action.Name)
 		fmt.Fprintf(&source, "func %sAction() *action.Builder[%s, %s] {\n", action.FunctionName, requestType, action.ResponseType)
 		fmt.Fprintf(&source, "\treturn %s\n}\n\n", expression)
@@ -149,14 +146,8 @@ func RenderFreshBundleSource(spec generator.BundleSpec) ([]byte, error) {
 // RenderFreshManifest renders the deterministic sidecar manifest written next
 // to a generated fresh bundle. flow_fresh @require reads it at generation time.
 func RenderFreshManifest(spec generator.BundleSpec) ([]byte, error) {
-	if strings.TrimSpace(spec.ID) == "" {
-		return nil, fmt.Errorf("sourcegen: bundle ID is required")
-	}
-	if err := generator.ValidateNamespace(spec.ID); err != nil {
-		return nil, fmt.Errorf("sourcegen: invalid bundle ID %q", spec.ID)
-	}
-	if len(spec.Actions) == 0 {
-		return nil, fmt.Errorf("sourcegen: at least one action is required")
+	if err := validateFreshBundleSpec(spec); err != nil {
+		return nil, err
 	}
 	actions := append([]generator.ActionSpec(nil), spec.Actions...)
 	sort.Slice(actions, func(i, j int) bool { return actions[i].Name < actions[j].Name })
@@ -192,7 +183,8 @@ func RenderFreshManifest(spec generator.BundleSpec) ([]byte, error) {
 func freshBindings(actions []generator.ActionSpec, targetToAlias map[string]string) ([]FreshBinding, error) {
 	result := make([]FreshBinding, 0, len(actions))
 	seen := make(map[string]struct{}, len(actions))
-	for _, action := range actions {
+	for index := range actions {
+		action := &actions[index]
 		if _, duplicate := seen[action.Name]; duplicate {
 			return nil, fmt.Errorf("sourcegen: duplicate fresh action name %q", action.Name)
 		}
@@ -207,6 +199,19 @@ func freshBindings(actions []generator.ActionSpec, targetToAlias map[string]stri
 		})
 	}
 	return result, nil
+}
+
+func validateFreshBundleSpec(spec generator.BundleSpec) error {
+	if strings.TrimSpace(spec.ID) == "" {
+		return errors.New("sourcegen: bundle ID is required")
+	}
+	if err := generator.ValidateNamespace(spec.ID); err != nil {
+		return fmt.Errorf("sourcegen: invalid bundle ID %q", spec.ID)
+	}
+	if len(spec.Actions) == 0 {
+		return errors.New("sourcegen: at least one action is required")
+	}
+	return nil
 }
 
 func freshImports(input []generator.ImportSpec) ([]templateImport, error) {
@@ -232,25 +237,7 @@ func freshImports(input []generator.ImportSpec) ([]templateImport, error) {
 	})
 	seenAliases := make(map[string]struct{}, len(imports))
 	seenPaths := make(map[string]struct{}, len(imports))
-	result := make([]templateImport, 0, len(imports))
-	for _, item := range imports {
-		if !token.IsIdentifier(item.Alias) || item.Alias == "_" {
-			return nil, fmt.Errorf("sourcegen: invalid import alias %q", item.Alias)
-		}
-		if strings.TrimSpace(item.Path) == "" {
-			return nil, fmt.Errorf("sourcegen: import %q has an empty path", item.Alias)
-		}
-		if _, exists := seenAliases[item.Alias]; exists {
-			return nil, fmt.Errorf("sourcegen: duplicate import alias %q", item.Alias)
-		}
-		if _, exists := seenPaths[item.Path]; exists {
-			return nil, fmt.Errorf("sourcegen: duplicate import path %q", item.Path)
-		}
-		seenAliases[item.Alias] = struct{}{}
-		seenPaths[item.Path] = struct{}{}
-		result = append(result, templateImport{Alias: item.Alias, QuotedPath: strconv.Quote(item.Path)})
-	}
-	return result, nil
+	return validateTemplateImports(imports, seenAliases, seenPaths)
 }
 
 func freshAliases(actions []generator.ActionSpec, types []generator.TypeShape, typeDefs []generator.TypeDef) ([]freshTypeAlias, map[string]string, error) {
@@ -260,7 +247,8 @@ func freshAliases(actions []generator.ActionSpec, types []generator.TypeShape, t
 	}
 	targetByName := make(map[string]string)
 	targetToName := make(map[string]string)
-	for _, action := range actions {
+	for index := range actions {
+		action := &actions[index]
 		for _, typeName := range []string{action.RequestType, action.ResponseType} {
 			for _, match := range selectorPattern.FindAllStringSubmatch(typeName, -1) {
 				target := match[0]
