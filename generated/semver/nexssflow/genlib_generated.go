@@ -11,7 +11,7 @@ import (
 	xerr "github.com/nexssp/kernel/xerr"
 )
 
-type semver_splitResult struct {
+type SemverSplitResult struct {
 	Value0 int
 	Value1 int
 	Value2 int
@@ -44,19 +44,19 @@ func Bundle(_ map[string]string) compiler.Bundle {
 						}
 						return response, nil
 					}).Description("Increment the patch component of a semantic version").Build(),
-					action.New[string, semver_splitResult]("semver.split", func(_ context.Context, req string) (semver_splitResult, error) {
+					action.New[string, SemverSplitResult]("semver.split", func(_ context.Context, req string) (SemverSplitResult, error) {
 						v0, v1, v2, err := genlib.Split(req)
 						if err != nil {
 							var existing *xerr.AppError
 							if errors.As(err, &existing) && existing != nil {
-								return semver_splitResult{}, existing
+								return SemverSplitResult{}, existing
 							}
 							if errors.Is(err, genlib.ErrInvalid) {
-								return semver_splitResult{}, &xerr.AppError{Kind: xerr.KindValidation, Message: "Invalid semantic version", Cause: err}
+								return SemverSplitResult{}, &xerr.AppError{Kind: xerr.KindValidation, Message: "Invalid semantic version", Cause: err}
 							}
-							return semver_splitResult{}, xerr.From(err)
+							return SemverSplitResult{}, xerr.From(err)
 						}
-						return semver_splitResult{Value0: v0, Value1: v1, Value2: v2}, nil
+						return SemverSplitResult{Value0: v0, Value1: v1, Value2: v2}, nil
 					}).Description("Split a semantic version into major, minor, and patch").Build(),
 				},
 			},
