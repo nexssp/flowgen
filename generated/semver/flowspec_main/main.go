@@ -122,10 +122,16 @@ func runScript(ctx context.Context) error {
 		_ = result
 		Value0 := result.Value0
 		_ = Value0
+		value0 := Value0
+		_ = value0
 		Value1 := result.Value1
 		_ = Value1
+		value1 := Value1
+		_ = value1
 		Value2 := result.Value2
 		_ = Value2
+		value2 := Value2
+		_ = value2
 		if !(((result.Value0 == 1) && (result.Value1 == 4)) && (result.Value2 == 2)) {
 			return fmt.Errorf("assertion failed at main.nflow:26")
 		}
